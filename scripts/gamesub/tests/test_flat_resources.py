@@ -23,6 +23,36 @@ except ModuleNotFoundError:
 
 
 class FlatResourceStageTests(unittest.TestCase):
+    def test_optional_story_bank_follows_music_and_respects_recognition_only(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            (root/'tracks.sqlite').touch()
+            (root/'bank.json').write_text(json.dumps(dict(version=2, edits=[], scenes=[])))
+            source = root/'source.json'
+            source.write_text(json.dumps(dict(version=1, resources=[
+                dict(id='music', database='tracks.sqlite', mission_lyrics='bank.json'),
+                dict(id='radio', database='tracks.sqlite')])))
+            manifest, _ = stage_resources(source, root/'full')
+            music, radio = load_resources(manifest, 'es-419')
+            self.assertEqual(music.mission_lyrics, root/'full/recognition/music/mission-lyrics.json')
+            self.assertEqual(music.lyric_language, 'es-419')
+            self.assertIsNone(radio.mission_lyrics)
+            manifest, _ = stage_resources(source, root/'base', recognition_only=True)
+            self.assertEqual(load_resources(manifest)[0].mission_lyrics,
+                             root/'base/recognition/music/mission-lyrics.json')
+            plain = json.loads(source.read_text())
+            del plain['resources'][0]['mission_lyrics']
+            manifest = root/'plain.json'
+            manifest.write_text(json.dumps(plain))
+            data = manifest.read_bytes()
+            music, radio = load_resources(manifest, language_roots=[root/'full'])
+            self.assertEqual(music.mission_lyrics, root/'full/recognition/music/mission-lyrics.json')
+            self.assertIsNone(radio.mission_lyrics)
+            self.assertEqual(data, manifest.read_bytes())
+            (root/'bank.json').write_text(json.dumps(dict(version=2, edits=[dict(cues={})])))
+            with self.assertRaisesRegex(ValueError, 'without embedded lyrics'):
+                plan_resources(source, recognition_only=True)
+
     def test_four_channels_group_recognition_files_and_separate_subtitles(self):
         with TemporaryDirectory() as tmp:
             root=Path(tmp)

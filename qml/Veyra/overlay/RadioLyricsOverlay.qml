@@ -23,13 +23,15 @@ Item {
     // Existing display hosts pass this when loading the lyric overlay.
     property real pixelRatio: 1
     property var placement: null
+    property rect dialogueObstacle: Qt.rect(0,0,0,0)
     readonly property real footWidth: placement?.width ?? 1920
     readonly property real footHeight: placement?.height ?? 1080
     readonly property real hudScale: Math.max(0,Math.min(videoRect.width/1920,videoRect.height/1080))*(placement?.scale ?? 1)
     readonly property real canvasLeft: videoRect.x+(placement ? placement.x*videoRect.width : (videoRect.width-1920*hudScale)/2)
     readonly property real canvasTop: videoRect.y+(placement ? placement.y*videoRect.height : (videoRect.height-1080*hudScale)/2)
-    readonly property bool horizontal: position === "bottom"
-    readonly property bool sideLyrics: position === "right" || position === "left"
+    readonly property bool cinematic: music?.lyricsSource === "mission"
+    readonly property bool horizontal: cinematic || position === "bottom"
+    readonly property bool sideLyrics: !cinematic && (position === "right" || position === "left")
     readonly property real pastLyricScale: .60
     readonly property real nextLyricScale: .66
     readonly property real sidePanelWidth: 360
@@ -124,7 +126,7 @@ Item {
     // Fit only the bilingual pair when the selected fonts exceed that band.
     readonly property real bottomPairScale: horizontal
         ? Math.max(0,Math.min(1,(lyricsRect.height-6)/(lyricMetrics.height+sourceMetrics.height+4))) : 1
-    readonly property bool sideBilingual: displayMode===2 && !!currentCue
+    readonly property bool bilingualCue: displayMode===2 && !!currentCue
         && sourceMetrics.source.trim().length>0 && String(currentCue.translation || "").trim().length>0
         && sourceMetrics.source!==currentCue.translation
     // Measure the wrapped pair at its real display fonts before reserving any
@@ -138,15 +140,15 @@ Item {
     Text {
         id: sideSourceMeasure
         visible:false; width:sideMainMeasure.width
-        text:root.sideLyrics && root.sideBilingual ? sourceMetrics.source : ""
+        text:root.sideLyrics && root.bilingualCue ? sourceMetrics.source : ""
         textFormat:Text.PlainText; wrapMode:Text.Wrap; font:sourceMetrics.font
     }
-    readonly property real sideTextRoom: Math.max(0,lyricsRect.height-10-(sideBilingual ? 4 : 0))
+    readonly property real sideTextRoom: Math.max(0,lyricsRect.height-10-(bilingualCue ? 4 : 0))
     readonly property bool sidePairFits: sideMainMeasure.implicitHeight
-        +(sideBilingual ? sideSourceMeasure.implicitHeight : 0) <= sideTextRoom
+        +(bilingualCue ? sideSourceMeasure.implicitHeight : 0) <= sideTextRoom
     readonly property var sideLineLimits: {
         const main = Math.max(1,sideMainMeasure.lineCount)
-        const sub = sideBilingual ? Math.max(1,sideSourceMeasure.lineCount) : 0
+        const sub = bilingualCue ? Math.max(1,sideSourceMeasure.lineCount) : 0
         const mainHeight = sideMainMeasure.implicitHeight
         const subHeight = sub ? sideSourceMeasure.implicitHeight : 0
         const room = sideTextRoom
@@ -208,6 +210,9 @@ Item {
         return displayMode === 1 ? source : zh.trim() ? zh : source
     }
     function geometry() {
+        if (cinematic) {
+            return story.item ? story.item.bounds : Qt.rect(0, 0, 0, 0)
+        }
         if (placement) return horizontal ? Qt.rect(0, 0, footWidth, footHeight)
             : Qt.rect(sidePanelX, 96, sidePanelWidth, footHeight-114)
         let r=position === "top" ? Qt.rect(1920*.34,1080*.06,1920*.32,1080*.16)
@@ -497,7 +502,7 @@ Item {
                 objectName:"lyricsContrastVeil"
                 x:root.contrastBounds.x; y:root.contrastBounds.y
                 width:root.contrastBounds.width; height:root.contrastBounds.height
-                visible:root.hasContent
+                visible:root.hasContent && !root.cinematic
                 property string alignment:root.position
                 onWidthChanged:requestPaint()
                 onHeightChanged:requestPaint()
@@ -539,9 +544,24 @@ Item {
                 Item {
                     id: horizontalFlow
                     objectName: "horizontalLyricsFlow"
-                    visible:root.horizontal
+                    visible:root.horizontal && !root.cinematic
                     width:viewport.width; height:viewport.height
                     Repeater { model:cueModel; LyricLine { rowHorizontal:true } }
+                }
+                Loader {
+                    id: story
+                    active: root.cinematic
+                    source: active ? "MissionLyric.qml" : ""
+                    onLoaded: {
+                        item.song = Qt.binding(() => root.music)
+                        item.mode = Qt.binding(() => root.displayMode)
+                        item.bottomLimit = Qt.binding(() => root.designBottom)
+                        item.obstacles = Qt.binding(() => [root.topObstacle, root.dialogueObstacle].map(
+                            r => Qt.rect((r.x - root.canvasLeft) / root.hudScale, (r.y - root.canvasTop) / root.hudScale,
+                                         r.width / root.hudScale, r.height / root.hudScale)))
+                        item.reducedMotion = Qt.binding(() => root.reducedMotion)
+                        item.fallbackFont = Qt.binding(() => root.lyricFont(root.currentText))
+                    }
                 }
             }
             Column {

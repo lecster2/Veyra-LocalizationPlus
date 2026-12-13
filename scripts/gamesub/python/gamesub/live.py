@@ -60,6 +60,7 @@ class Display:
         self.level=-100.
         self.title=''
         self.music=None
+        self.mission_music=None
         self.police_status=None
         self.police_report=None
         self.source_kind=''
@@ -92,6 +93,12 @@ class Display:
             cue_start,cue_end,src,zh,sp=cue if cue else (None,None,'','','')
             if self.music or self.source_kind == 'music':
                 src,zh=lyric_text(src),lyric_text(zh)
+            music = None
+            if self.mission_music is not None:
+                m, cues, line, duration = self.mission_music
+                music = song_snapshot(m, cues, line, duration, self.offset, now)
+            if music is None and not media_blocked:
+                music = song_snapshot(self.music, self.cues, l, self.duration, self.offset, now)
             return dict(state='LOST' if l.state=='LOCKED' and not active else l.state,
                 audio_id=l.audio_id if active else None,title=self.title if active else '',offset_seconds=round(pos,3) if active else None,
                 capture_timestamp=l.match.capture_timestamp if active else None,
@@ -100,7 +107,7 @@ class Display:
                 matched_hash_count=l.match.matched_hash_count if active else 0,source_text=src if self.bilingual else '',
                 translated_text=zh,speaker=sp,cue_start_seconds=cue_start,cue_end_seconds=cue_end,
                 source_kind=self.source_kind if cue else '',
-                music=None if media_blocked else song_snapshot(self.music,self.cues,l,self.duration,self.offset,now),
+                music=music,
                 police_status=self.police_status,
                 level_db=round(self.level,1),dropped_blocks=self.drops,
                 match_ms=round(self.work_ms,1),diagnostic=self.error,running=self.running)

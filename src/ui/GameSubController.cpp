@@ -19,6 +19,7 @@
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QStringList>
+#include <QTemporaryDir>
 #include <QTimer>
 #include <algorithm>
 #include <cstdlib>
@@ -206,6 +207,10 @@ struct GameSubController::Impl {
         // Keep the recognition process from oversubscribing cores needed by playback.
         environment.insert(QStringLiteral("OPENBLAS_NUM_THREADS"), QStringLiteral("1"));
         environment.insert(QStringLiteral("OMP_NUM_THREADS"), QStringLiteral("1"));
+        if (multiResource && missionSession.isValid()) {
+            environment.insert(QStringLiteral("GAMESUB_MISSION_SESSION"),
+                               missionSession.filePath(QStringLiteral("mission.json")));
+        }
         process.setProcessEnvironment(environment);
         process.setWorkingDirectory(root.absolutePath());
         log::info("gamesub", "caption resources=" + QFileInfo(multiResource ? resources : database).fileName().toStdString()
@@ -233,7 +238,8 @@ struct GameSubController::Impl {
                 const auto bundled = player / L"GameSub";
                 const auto other = paths.resources.parent_path() == user ? bundled : user;
                 std::error_code ec;
-                if (std::filesystem::is_directory(other / L"languages", ec)) {
+                if (std::filesystem::is_directory(other / L"languages", ec) ||
+                    std::filesystem::is_regular_file(other / L"recognition" / L"music" / L"mission-lyrics.json", ec)) {
                     arguments << QStringLiteral("--language-root") << QString::fromStdWString(user.wstring())
                               << QStringLiteral("--language-root") << QString::fromStdWString(bundled.wstring());
                 }
@@ -418,7 +424,8 @@ struct GameSubController::Impl {
         const QVariantMap next{{"visible",true},{"audioId",id},{"title",title},
             {"artist",song.value("artist").toString()},{"instrumental",song.value("instrumental").toBool()},
             {"currentIndex",current},{"cues",cues},{"validUntilUs",until},
-            {"positionSeconds",song.value("position_seconds").toDouble()}};
+            {"positionSeconds",song.value("position_seconds").toDouble()},
+            {"lyricsSource",song.value("lyrics_source").toString()}};
         keepMusicAcrossGap = false;
         musicExpiresUs = until;
         if (musicState == next) return;
@@ -782,6 +789,7 @@ struct GameSubController::Impl {
 
     GameSubController& q;
     QProcess process;
+    QTemporaryDir missionSession;
     QTimer timer;
     QElapsedTimer clock;
     QByteArray stdoutLines, stderrTail;

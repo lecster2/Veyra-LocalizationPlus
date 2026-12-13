@@ -35,3 +35,12 @@ as system fonts.
   [google/fonts at 8b0a1d0](https://github.com/google/fonts/tree/8b0a1d0f5983c89bc2b93f1b5fb55f9e252744b5/ofl/notosansarabic).
   See `OFL-NotoSansArabic.txt`. Used for Arabic and Persian mixed-script text;
   Qt still supplies fallback glyphs for other scripts.
+
+### Mission lyrics
+
+The local cinematic layouts use Noto Serif CJK SC Medium and Noto Sans CJK
+SC Bold (Noto CJK), EB Garamond Roman and Italic, and Barlow Condensed
+SemiBold. The unchanged font files and their SIL Open Font License notices
+come from the existing 17-song subtitle design set. See
+`OFL-NotoSerifCJK.txt`, `OFL-NotoSansCJK.txt`, `OFL-Garamond.txt`
+and `OFL-BarlowCondensed.txt`.

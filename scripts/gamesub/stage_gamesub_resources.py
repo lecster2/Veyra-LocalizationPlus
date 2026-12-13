@@ -105,6 +105,11 @@ def plan_resources(source, *, unified_police=None, recognition_only=False):
         folder = Path(RECOGNITION)/category
         dest = dict(row)
         dest['database'] = add(resolve(row.get('database')), folder/(prefix+db_name))
+        if row.get('mission_lyrics') is not None:
+            bank = json.loads(resolve(row['mission_lyrics']).read_text('utf-8'))
+            if (rid != 'music' or bank.get('version') != 2
+                    or any('cues' in item for kind in ('edits', 'scenes') for item in bank.get(kind, []))):
+                raise ValueError('Expected a music recognition bank without embedded lyrics')
         for key, basename in RESOURCE_SIDECARS.items():
             name = basename if key == 'police_metadata' else prefix+basename
             value = row.get(key)

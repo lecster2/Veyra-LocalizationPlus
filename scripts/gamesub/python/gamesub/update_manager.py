@@ -25,7 +25,7 @@ SOURCES = (
     'https://gh-proxy.com/https://raw.githubusercontent.com/liusihang/Veyra-LocalizationPlus/gamesub-updates/',
 )
 HUD_FILES = {'Hud.qml', 'VideoOverlayLayer.qml', 'GameSubCaption.qml', 'PoliceChannelOverlay.qml',
-             'RadioLyricsOverlay.qml', 'HudLanguage.js', 'LICENSE', 'README.md'}
+             'RadioLyricsOverlay.qml', 'MissionLyric.qml', 'HudLanguage.js', 'LICENSE', 'README.md'}
 MAX_MANIFEST = 65536
 MAX_ZIP = 96 * 1024 * 1024
 MAX_EXPANDED = 128 * 1024 * 1024

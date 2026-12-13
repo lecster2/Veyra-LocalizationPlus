@@ -24,6 +24,7 @@ class UpdateTest(unittest.TestCase):
         body = io.BytesIO()
         with ZipFile(body, 'w') as z:
             z.writestr('GameSub/ui/Hud.qml', 'new HUD')
+            z.writestr('GameSub/ui/MissionLyric.qml', 'new story display')
             z.writestr('GameSub/ui/fonts/SourceHanSans-VF.ttf.ttc', b'new font')
             z.writestr('GameSub/ui/fonts/OFL-SourceHanSans.txt', b'font license')
             z.writestr('GameSub/ui/icons/speaker-military.svg', '<svg/>')

@@ -17,6 +17,7 @@ RESOURCE_BUNDLES = {
 # A resource may carry these alongside its primary database and posting bundles.
 RESOURCE_SIDECARS = {
     'config': 'engine.json',
+    'mission_lyrics': 'mission-lyrics.json',
     'conversations': 'conversations.json',
     'police_metadata': 'police-metadata.sqlite',
     'police_reset_audio': 'reset-audio.sqlite',

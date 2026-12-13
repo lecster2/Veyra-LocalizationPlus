@@ -124,8 +124,9 @@ Item {
     readonly property var policeInputs: !policeEnabled ? [] : policeCaptions !== null ? policeCaptions
         : policeCaption !== null ? [policeCaption] : policeChannels.map(c => policeInput(c))
     readonly property bool radioSharesLyricsPosition: {
-        if (!radio.captionVisible || radio.caption?.source === "npc" || !music.hasLyrics
-            || (music.position !== "top" && music.position !== "bottom")) return false
+        if (!radio.captionVisible || !music.hasLyrics) return false
+        if (!music.cinematic && (radio.caption?.source === "npc"
+            || (music.position !== "top" && music.position !== "bottom"))) return false
         const speech = radio.band, lyrics = music.lyricsBounds
         return speech.x < lyrics.x+lyrics.width && lyrics.x < speech.x+speech.width
             && speech.y < lyrics.y+lyrics.height && lyrics.y < speech.y+speech.height
@@ -160,7 +161,8 @@ Item {
         videoRect: root.videoRect
         visible: !root.radioSharesLyricsPosition
         music: root.musicEnabled ? root.gameSubMusic : null
-        placement: root.placements.lyrics || null
+        placement: cinematic ? null : root.placements.lyrics || null
+        dialogueObstacle: cinematic && radio.captionVisible ? radio.band : Qt.rect(0,0,0,0)
         position: placement ? placement.position : root.musicPosition
         displayMode: root.musicDisplayMode
         sizePreset: placement ? 1 : root.musicSize

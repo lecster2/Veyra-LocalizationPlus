@@ -8,7 +8,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 ROOT = Path(__file__).resolve().parents[2]
 QML = ROOT / 'qml' / 'Veyra' / 'overlay'
-QML_FILES = ('Hud.qml', 'VideoOverlayLayer.qml', 'GameSubCaption.qml', 'PoliceChannelOverlay.qml', 'RadioLyricsOverlay.qml', 'HudLanguage.js')
+QML_FILES = ('Hud.qml', 'VideoOverlayLayer.qml', 'GameSubCaption.qml', 'PoliceChannelOverlay.qml', 'RadioLyricsOverlay.qml', 'MissionLyric.qml', 'HudLanguage.js')
 HUD_PREVIEWS = ('dialogue', 'npc', 'lyrics', 'policeStatus', 'policeRadio')
 HUD_FONTS = ('SourceHanSansSC-Regular.otf', 'SourceHanSansSC-Medium.otf',
              'RobotoCondensed-Regular.ttf', 'RobotoCondensed-Italic.ttf', 'RobotoCondensed-Medium.ttf',
@@ -17,7 +17,10 @@ HUD_FONTS = ('SourceHanSansSC-Regular.otf', 'SourceHanSansSC-Medium.otf',
              'SpoqaHanSansNeo-Bold.ttf', 'OFL-SpoqaHanSansNeo.txt',
              'NotoSansArabic.ttf', 'OFL-NotoSansArabic.txt',
              'SUIT-Regular.ttf', 'SUIT-Medium.ttf', 'SUIT-Bold.ttf', 'OFL-SUIT.txt',
-             'SourceHanSans-VF.ttf.ttc', 'NotoSans-VF.ttf', 'OFL-NotoSans.txt')
+             'SourceHanSans-VF.ttf.ttc', 'NotoSans-VF.ttf', 'OFL-NotoSans.txt',
+             'NotoSerifCJKsc-Medium.otf', 'NotoSansCJKsc-Bold.otf', 'OFL-NotoSerifCJK.txt', 'OFL-NotoSansCJK.txt',
+             'Garamond-Italic.ttf', 'Garamond-Roman.ttf', 'OFL-Garamond.txt',
+             'BarlowCondensed-SemiBold.ttf', 'OFL-BarlowCondensed.txt')
 
 
 def hud_runtime_files(root=ROOT):

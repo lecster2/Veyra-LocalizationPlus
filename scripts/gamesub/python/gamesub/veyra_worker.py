@@ -11,7 +11,7 @@ import time
 
 import numpy as np
 
-from .config import Config
+from .config import Config, MISSION_SEARCH_INTERVAL
 from .fingerprint import Library, resample_audio
 from .live import Display, Engine
 from .media_balance import MEDIA_CHANNELS
@@ -229,6 +229,7 @@ class _Stream:
         self.error = None
         self.blocks = deque()
         self.frames = 0
+        self.focus_consumed = 0
         self.pcm_segment = 0
         self.last_end_us = None
         self.previous_caption = None
@@ -245,6 +246,7 @@ class _Stream:
         self.cfg = cfg
         self.warmup = round(cfg.warmup*self.rate)
         self.interval = max(1, round(cfg.interval*self.rate))
+        self.focus_interval = max(1, round(MISSION_SEARCH_INTERVAL*self.rate))
         self.width = round(cfg.window*self.rate)
         self.retained = self.width + MAX_FUTURE_US*self.rate//1_000_000
 
@@ -333,6 +335,7 @@ class _Stream:
         self.generation += 1
         self.blocks.clear()
         self.frames = 0
+        self.focus_consumed = 0
         self.pcm_segment = 0
         self.last_end_us = None
         self.presented_cue = None
@@ -486,8 +489,10 @@ class _Stream:
                 finally:
                     self.cv.notify()
 
-    def window(self, now_us, consumed):
+    def window(self, now_us, consumed, *, interval=None):
         """Capture the newest complete window scheduled to have played."""
+        if interval is None:
+            interval = self.interval
         parts = []
         end_us = count = size = segment = 0
         selected = False
@@ -501,8 +506,8 @@ class _Stream:
                 if self.audio_protocol == AUDIO_PROTOCOL_VERSION:
                     # A slow query may skip a grid point, but must never move
                     # every later STFT window according to its completion time.
-                    count -= count % self.interval
-                if count-block_segment < self.warmup or count-consumed < self.interval:
+                    count -= count % interval
+                if count-block_segment < self.warmup or count-consumed < interval:
                     return None
                 segment = block_segment
                 selected = True
@@ -521,6 +526,23 @@ class _Stream:
             if size >= self.width:
                 break
         return (parts, end_us, count, segment) if size >= self.warmup else None
+
+    def submit_focus(self, channels, now_us, consumed):
+        # Faster shared capture already supplies intermediate windows through
+        # Channel.submit. Otherwise borrow played PCM without advancing the
+        # normal cursor or submitting extra work to any other channel.
+        if self.interval <= self.focus_interval:
+            return
+        for channel in channels:
+            if not getattr(channel, 'mission_waiting', False):
+                continue
+            extra = self.window(now_us, max(consumed, self.focus_consumed), interval=self.focus_interval)
+            if extra:
+                from .multi import AudioWindow
+                parts, end_us, self.focus_consumed, _ = extra
+                channel.submit_focus(AudioWindow(np.concatenate(parts[::-1]), self.rate,
+                                                 end_us/1e6, self.channel_mask))
+            return
 
     def publish(self, display, now_us):
         if self.epoch is None:
@@ -739,6 +761,8 @@ def _serve_resources(resources, fd, manifest=None, language='zh-Hans', path_issu
                     parts, end_us, consumed, segment = window
                     engine.submit(np.concatenate(parts[::-1]), stream.rate, end_us/1e6, stream.channel_mask,
                                   sample_end=consumed, pcm_segment=segment)
+                else:
+                    stream.submit_focus(engine.channels, now_us, consumed)
                 stream.publish(engine, now_us)
                 channel_issues = []
                 loaded = loading = 0

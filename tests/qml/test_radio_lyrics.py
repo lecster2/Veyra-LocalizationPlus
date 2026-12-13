@@ -2,6 +2,8 @@
 """Render the shipped HUD with real song events, four positions and playback clears."""
 import argparse
 import json
+import sqlite3
+from contextlib import closing
 import os
 from pathlib import Path
 import sys
@@ -54,6 +56,7 @@ def song(index=3,title='Coastline Drive',artist='Demo Artist'):
 
 def main():
     parser=argparse.ArgumentParser();parser.add_argument('--out-dir',type=Path,required=True)
+    parser.add_argument('--mission-db',type=Path,help='Check every story cue from a built music.sqlite language pack')
     parser.add_argument('--font-file',type=Path);args=parser.parse_args()
     args.out_dir.mkdir(parents=True,exist_ok=True)
     app=QGuiApplication([])
@@ -103,9 +106,9 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
     en, title, artist = (face(n) for n in ('currentVerticalLyric','songTitle','songArtist'))
     check('original-only English uses the same 25px Regular face',
           en.family().startswith('Roboto Condensed') and en.weight()==QFont.Normal and en.pixelSize()==25 and not en.italic())
-    check('Chinese song titles use Medium and artists use Regular',
+    check('Chinese song titles and artists use the regular HUD weight',
           title.family().startswith('Source Han Sans SC') and artist.family().startswith('Source Han Sans SC')
-          and title.weight()==QFont.Medium and artist.weight()==QFont.Normal)
+          and title.weight()==artist.weight()==QFont.Normal)
     check('passive overlay does not take input',not overlay.isEnabled() and not overlay.hasActiveFocus())
     for position in ('right','left','top','bottom'):
         show(position,song())
@@ -149,6 +152,70 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
             item=visible_item(name)
             check(position+' '+name+' wraps without truncation',value(item,'lineCount')==2 and not value(item,'truncated'))
         shot(position+'-wrapped.png')
+    scene_song=dict(song(3), audioId='mission:game-song-01', lyricsSource='mission')
+    scene_song['cues'][1]['translation']='走过这段长路\n也记得那片海'
+    show('right',scene_song)
+    check('scene shows only the current lyric in the central band',
+          value(visible_item('missionLyricPrimary'),'lineCount')==2
+          and visible_item('missionLyricOriginal') and not value(overlay,'metadataVisible')
+          and not any(i.isVisible() for i in descendants(overlay) if i.objectName()=='neighborLyric'))
+    check('scene band leaves original game dialogue clear',value(overlay,'lyricsBounds').bottom()<=1080*.748+.1)
+    viewport = visible_item('lyricsViewport')
+    for name in ('missionLyricPrimary', 'missionLyricOriginal'):
+        label = visible_item(name)
+        bounds = label.mapRectToItem(viewport, label.boundingRect())
+        check(name+' fits without clipping',bounds.top() >= 2 and bounds.bottom() <= viewport.height()-2
+              and bounds.left() >= 2 and bounds.right() <= viewport.width()-2 and not value(label,'truncated'))
+    shot('mission-lyrics.png')
+    if args.mission_db:
+        takes = {}
+        with closing(sqlite3.connect(args.mission_db.resolve().as_uri()+'?mode=ro',uri=True)) as db:
+            for key, *row in db.execute(
+                    "SELECT audio_id,a,b,src,zh,speaker FROM subtitle_cue "
+                    "WHERE audio_id GLOB 'mission_edit_*' OR audio_id GLOB 'mission_scene_*' "
+                    "ORDER BY audio_id,a"):
+                takes.setdefault(key.split('_',2)[2], []).append(row)
+        check('music language pack contains story cues', bool(takes))
+        for take, rows in takes.items():
+            data = dict(song(), audioId='mission:'+take, lyricsSource='mission')
+            for i, (a, b, src, zh, _) in enumerate(rows):
+                data.update(currentIndex=i, positionSeconds=a, cues=[
+                    dict(index=i,startSeconds=a,endSeconds=b,original=src,translation=zh)])
+                host.setProperty('hudState', state('left',data))
+                settle(40 if i == 0 else 1)
+                viewport = visible_item('lyricsViewport')
+                bounds = value(overlay, 'lyricsBounds')
+                check(f'{take}/{i} avoids native dialogue and video edges',
+                      bounds.left()>=0 and bounds.right()<=1920 and bounds.top()>=0 and bounds.bottom()<=1080
+                      and (bounds.bottom()<=808 or bounds.top()>=928))
+                for label_name in (['missionLyricPrimary','missionLyricOriginal'] if zh and src and zh!=src
+                                   else ['missionLyricPrimary']):
+                    label=visible_item(label_name)
+                    rect=label.mapRectToItem(viewport,label.boundingRect())
+                    check(f'{take}/{i} {label_name} is complete',
+                          rect.top()>=1 and rect.bottom()<=viewport.height()-1
+                          and rect.left()>=1 and rect.right()<=viewport.width()-1 and not value(label,'truncated'))
+                if i == 0:
+                    shot('mission-'+take+'.png')
+    show('left',dict(song(),audioId='mission:03',lyricsSource='mission'),displayMode=1)
+    check('original-only mode uses horizontal source even for a vertical Chinese layout',
+          value(visible_item('missionLyricPrimary'),'text')=='Original lyric 3'
+          and not any(i.isVisible() for i in descendants(overlay) if i.objectName()=='missionLyricOriginal'))
+    for w,h in ((1920,1080),(960,540),(480,270),(3840,2160)):
+        window.resize(w,h)
+        show('left',dict(song(),audioId='mission:01b',lyricsSource='mission'),size=(w,h))
+        bounds = value(overlay,'lyricsBounds')
+        check(f'story layout follows the video at {w}x{h}: {bounds}',
+              abs(bounds.right()*1920/w - 1786)<1 and bounds.top()/h>=.86 and bounds.bottom()/h<=.95)
+    window.resize(1920,1080)
+    show('right',dict(song(),audioId='mission:01',lyricsSource='mission'),musicEnabled=False)
+    check('music switch also hides story lyrics',not value(host,'hasContent'))
+    show('right',dict(song(-1),lyricsSource='mission'))
+    check('scene instrumentals do not show surrounding lines or metadata',not value(host,'hasContent'))
+    show('right',song(3))
+    check('the same track returns to ordinary side lyrics without scene proof',
+          not value(overlay,'cinematic') and value(overlay,'metadataVisible')
+          and visible_item('currentVerticalLyric'))
     show('right',song(-1));check('intro preserves side metadata',value(overlay,'metadataVisible') and not value(overlay,'hasLyrics'))
     show('top',song(-1));check('top intro releases surface',not value(host,'hasContent'))
     show('bottom',song(-1));check('bottom intro releases surface',not value(host,'hasContent'))

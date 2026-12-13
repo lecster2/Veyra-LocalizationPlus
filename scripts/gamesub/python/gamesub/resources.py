@@ -168,6 +168,11 @@ class Resource:
     subtitle_source_only: bool = False
     _subtitle_options: tuple[_SubtitleOption, ...] = ()
     _language: str = 'zh-Hans'
+    mission_lyrics: Path | None = None
+
+    @property
+    def lyric_language(self):
+        return self._language
 
     def __post_init__(self):
         if self.id == 'music':
@@ -332,6 +337,20 @@ def load_resources(path, language='zh-Hans', *, issues=None, language_roots=()):
             # invalid bank must not prevent radio recognition from starting.
             reset_audio = row.get('police_reset_audio')
             police_reset_audio = (path.parent/reset_audio).resolve() if isinstance(reset_audio, str) and reset_audio and police_metadata else None
+            mission_lyrics = None
+            if rid == 'music':
+                value = row.get('mission_lyrics')
+                if isinstance(value, str) and value:
+                    mission_lyrics = (path.parent / value).resolve()
+                elif value is None:
+                    # An optional local bank can accompany the music database
+                    # without rewriting an installed recognition manifest.
+                    for root in roots:
+                        mission_lyrics = next((root / name for name in
+                                               ('recognition/music/mission-lyrics.json', 'music/mission-lyrics.json')
+                                               if (root / name).is_file()), None)
+                        if mission_lyrics:
+                            break
             config = row.get('config', {})
             config_path = location(config, 'config') if isinstance(config, str) else None
             if missing:
@@ -361,7 +380,7 @@ def load_resources(path, language='zh-Hans', *, issues=None, language_roots=()):
             output.append(Resource(rid, database, cfg, backend, subtitles, index, references,
                                    int(row.get('priority', 0)), str(row.get('revision', '')),
                                    conversations, police_metadata, templates, spectral_templates, track_index,
-                                   police_reset_audio, source_only, resolved, language))
+                                   police_reset_audio, source_only, resolved, language, mission_lyrics))
         except (OSError, ValueError, KeyError, TypeError, sqlite3.Error) as exc:
             if issues is None:
                 raise
