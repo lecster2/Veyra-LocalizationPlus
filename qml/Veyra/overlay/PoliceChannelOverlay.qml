@@ -299,12 +299,17 @@ Item {
     readonly property real designHeight: hudScale > 0 ? vH/hudScale : 1080
     readonly property bool hasVideoArea: hudScale > 0
     readonly property string layoutMode: "proportional"
-    // v1.1 (Figma 12/10): title 13 Bold, values 12 Medium, labels/age 11,
-    // radio speaker + line 13, original line 11. Icons are 16px.
-    readonly property int pxHeadline: 13
-    readonly property int pxBody: 12
-    readonly property int pxMeta: 11
-    readonly property int pxAge: 11
+    // Chinese cards use Medium at 18/15/13. Combined sight/search
+    // reports use the body size so the badge and clock stay on the same line.
+    readonly property bool chineseCard: cardLocale.startsWith("zh-")
+    readonly property int pxHeadline: chineseCard ? (mergeSearch ? pxBody : 18) : 13
+    readonly property int pxBody: chineseCard ? 15 : 12
+    readonly property int pxMeta: chineseCard ? 13 : 11
+    readonly property int pxAge: pxMeta
+    readonly property int headlineWeight: chineseCard ? Font.Medium : Font.Bold
+    readonly property int badgeWeight: chineseCard ? Font.Medium : Font.DemiBold
+    readonly property int cardLabelWeight: chineseCard ? Font.Medium : Font.Normal
+    readonly property int speakerWeight: chineseCard ? Font.Normal : Font.Medium
     readonly property int radioSizeIndex: radioPlacement ? 0 : Math.max(0, Math.min(2, radioSizePreset))
     readonly property int pxCaption: [18,20,23][radioSizeIndex]
     readonly property int pxSource: [14,16,18][radioSizeIndex]
@@ -330,11 +335,8 @@ Item {
     CardMetrics { id: ageMetrics; font.pixelSize: root.pxMeta }
 
     FontLoader { id: policeCaptionChineseFont; source: "fonts/SourceHanSansSC-Regular.otf" }
-    FontLoader { id: policeChineseFont; source: "fonts/SourceHanSansSC-Medium.otf" }
     FontLoader { id: policeEnglishFont; source: "fonts/RobotoCondensed-Medium.ttf" }
-    // Handoff §1/§12: every HUD text uses Spoqa Han Sans Neo (OFL, bundled in fonts/).
-    // Weights map 1:1 to the Figma layers (Regular/Medium/Bold). Falls back to the
-    // previous system face when a file cannot be loaded.
+    FontLoader { id: policeCardChineseFont; source: "fonts/SourceHanSansSC-Medium.otf" }
     FontLoader { id: spoqaRegular; source: "fonts/SpoqaHanSansNeo-Regular.ttf" }
     FontLoader { id: spoqaMedium; source: "fonts/SpoqaHanSansNeo-Medium.ttf" }
     FontLoader { id: spoqaBold; source: "fonts/SpoqaHanSansNeo-Bold.ttf" }
@@ -342,7 +344,8 @@ Item {
     FontLoader { id: suitMedium; source: "fonts/SUIT-Medium.ttf" }
     FontLoader { id: suitBold; source: "fonts/SUIT-Bold.ttf" }
     readonly property bool suitReady: suitMedium.status === FontLoader.Ready
-    readonly property string labelFont: suitReady && HudLanguage.base(uiLocale || labelLocale || Qt.uiLanguage) === "ko"
+    readonly property string labelFont: chineseCard ? cardCjkFamily
+        : suitReady && HudLanguage.base(uiLocale || labelLocale || Qt.uiLanguage) === "ko"
         ? suitMedium.name : uiFont
     readonly property bool spoqaReady: spoqaMedium.status === FontLoader.Ready
     readonly property string uiFont: spoqaReady ? spoqaMedium.name
@@ -383,7 +386,8 @@ Item {
     FontLoader { id: cardLatin; source: "fonts/NotoSans-VF.ttf" }
     readonly property string cardLocale: HudLanguage.cardFontLocale(uiLocale || labelLocale || Qt.uiLanguage)
     readonly property string cardCjkFamily: cardEastAsian.status !== FontLoader.Ready
-        ? policeChineseFont.name
+        || (cardLocale === "zh-Hans" && policeCaptionChineseFont.status === FontLoader.Ready)
+        ? policeCaptionChineseFont.name
         : cardLocale === "zh-Hant" ? "Source Han Sans TC VF"
         : cardLocale === "zh-HK" ? "Source Han Sans HC VF"
         : cardLocale === "ja" ? "Source Han Sans VF"
@@ -408,7 +412,7 @@ Item {
     onCardLocaleChanged: Qt.callLater(arrangeStatusContent)
 
     component CardText: HudText {
-        property int typeWeight: Font.Normal
+        property int typeWeight: root.cardLabelWeight
         readonly property string typeFamily: root.cardFont(text)
         font.family: typeFamily
         font.weight: typeWeight
@@ -418,8 +422,8 @@ Item {
     // font box, which reserves different space above and below the glyphs.
     component CardRowText: CardText {
         id: rowText
-        FontMetrics { id: rowMetrics; font: rowText.font }
-        readonly property rect inkBounds: rowMetrics.tightBoundingRect(rowText.text)
+        TextMetrics { id: rowMetrics; font: rowText.font; text: rowText.text }
+        readonly property rect inkBounds: rowMetrics.tightBoundingRect
         transform: Translate {
             y: rowText.text.length
                 ? (rowText.height - rowText.inkBounds.height) / 2 - rowText.baselineOffset - rowText.inkBounds.y
@@ -435,7 +439,7 @@ Item {
     }
     component CardMetrics: FontMetrics {
         property string sample: ""
-        property int typeWeight: Font.Normal
+        property int typeWeight: root.cardLabelWeight
         readonly property string typeFamily: root.cardFont(sample)
         font.family: typeFamily
         font.weight: typeWeight
@@ -448,7 +452,21 @@ Item {
         // Rasterize curves at the final video-scaled pixel size. Avoid scaling
         // cached glyph bitmaps or filtering small distance-field glyphs.
         renderType: Text.CurveRendering
+        antialiasing: true
+        font.hintingPreference: root.chineseCard ? Font.PreferNoHinting : Font.PreferDefaultHinting
     }
+
+    // At small sizes Windows software rendering snaps strokes to the pixel
+    // grid. Render just the occupied panels at 2x and filter back to the
+    // original bounds. Cap at 4x design size for high DPI and custom zoom.
+    function panelTexture(w, h, placement) {
+        const factor = Math.min(4, 2*hudScale*pixelRatio*(placement?.scale ?? 1))
+        return Qt.size(Math.max(1, Math.ceil(w*factor)), Math.max(1, Math.ceil(h*factor)))
+    }
+    // Qt 6.8's software layer shifts and crops the panel vertically on
+    // scaled Windows displays. Draw into the window at its native DPI there.
+    readonly property bool smoothChinese: Qt.platform.os === "windows" && chineseCard
+        && Screen.devicePixelRatio === 1 && pixelRatio === 1
 
     // v1.1 Clue Icon (icons/*.svg, 16px). Rasterized at the final video-scaled
     // size so 1440p/4K stay crisp.
@@ -532,8 +550,8 @@ Item {
         ? Math.min(statusMaxHeight, 1080/statusPlacement.scale-48)
         : Math.max(0, Math.min(statusMaxHeight,
         designHeight*0.74-hudTopMargin-(hudScale > 0 ? topInset/hudScale : 0)))
-    CardMetrics { id: headlineMetrics; font.pixelSize: root.pxHeadline; sample: root.headerTitle; typeWeight: Font.Bold }
-    CardMetrics { id: badgeMetrics; font.pixelSize: root.pxAge; sample: root.statusBadgeText(); typeWeight: Font.DemiBold }
+    CardMetrics { id: headlineMetrics; font.pixelSize: root.pxHeadline; sample: root.headerTitle; typeWeight: root.headlineWeight }
+    CardMetrics { id: badgeMetrics; font.pixelSize: root.pxAge; sample: root.statusBadgeText(); typeWeight: root.badgeWeight }
     function chipMeasure(label) { return metaMetrics.advanceWidth(label) + chipAgeColumnWidth + 38 }
     // These are upper bounds. Short reports use a compact card; long values
     // scroll inside the bounded column instead of extending into the picture.
@@ -937,12 +955,15 @@ Item {
         property real xStretch: 1
         property var shadowTaps: []
         readonly property string singleLine: text.replace(/[\r\n]+/g, " ")
-        readonly property real overflow: Math.max(0, Math.ceil(metrics.advanceWidth(singleLine)*xStretch)-width)
+        // A locale switch can change the font while the place name stays
+        // identical. Bind both ink bounds and width to the new font.
+        TextMetrics { id: lineMetrics; font: ticker.font; text: ticker.singleLine }
+        readonly property real overflow: Math.max(0, implicitWidth-width)
         readonly property bool motionAllowed: !root.reducedMotion
         readonly property var pages: {
             // Scrolling never needs pagination. Avoid measuring every prefix
             // again on each intermediate width during a live resize.
-            if (motionAllowed) return [singleLine]
+            if (motionAllowed || overflow <= 0) return [singleLine]
             const out = [], chars = Array.from(singleLine)
             let line = ""
             for (const ch of chars) {
@@ -953,7 +974,7 @@ Item {
             return out
         }
         FontMetrics { id: metrics; font: ticker.font }
-        implicitWidth: Math.ceil(metrics.advanceWidth(singleLine)*xStretch)
+        implicitWidth: Math.ceil(lineMetrics.advanceWidth*xStretch)
         implicitHeight: Math.ceil(metrics.height)
         height: implicitHeight
         baselineOffset: tickerText.y + tickerText.baselineOffset
@@ -1003,7 +1024,7 @@ Item {
         HudText {
             id: tickerText
             objectName: ticker.textObjectName
-            readonly property rect inkBounds: metrics.tightBoundingRect(ticker.singleLine || "国")
+            readonly property rect inkBounds: lineMetrics.tightBoundingRect
             x: ticker.overflow > 0 ? -ticker.offset
                 : ticker.alignShortRight ? Math.max(0,ticker.width-width*ticker.xStretch)
                 : ticker.centerShortText ? Math.max(0,(ticker.width-width*ticker.xStretch)/2) : 0
@@ -1127,7 +1148,7 @@ Item {
         const a = ageSec(updatedAt)
         const fade = Math.max(0, Math.min(1, (a-3)/Math.max(1, factExpireSec-3)))
         // Keep old reports readable on the user-selected translucent plate.
-        const grey = (255 - 79*fade)/255
+        const grey = (255 - (chineseCard ? 59 : 79)*fade)/255
         return Qt.rgba(grey,grey,grey,1)
     }
 
@@ -2087,6 +2108,9 @@ Item {
                 }
                 Item {
                     id: statusWrapper
+                    layer.enabled: root.smoothChinese && visible && width > 0 && height > 0
+                    layer.smooth: true
+                    layer.textureSize: root.panelTexture(width, height, root.statusPlacement)
                     objectName: "policeStatusCard"
                     x: statusSlot.x
                     y: statusSlot.y + (root.bottomRight ? statusSlot.height-height : 0)
@@ -2215,7 +2239,7 @@ Item {
                                                 color: root.wantedOutline ? root.wantedRailTone
                                                     : root.statusBadgeKey === "inactive" ? root.wantedWhite : "#0D0F14"
                                                 font.pixelSize: root.pxAge
-                                                typeWeight: Font.DemiBold
+                                                typeWeight: root.badgeWeight
                                                 textFormat: Text.PlainText
                                             }
                                         }
@@ -2231,7 +2255,7 @@ Item {
                                         text: root.headerTitle
                                         color: root.isStandDown ? root.cText2 : root.cInkPrimary
                                         font.pixelSize: root.pxHeadline
-                                        typeWeight: Font.Bold
+                                        typeWeight: root.headlineWeight
                                         pixelsPerSecond: 28
                                     }
 
@@ -2243,8 +2267,8 @@ Item {
                                         Layout.alignment: Qt.AlignVCenter
                                         visible: root.primaryStatusUpdatedAt >= 0
                                         text: root.formatAge(root.primaryStatusUpdatedAt, false)
-                                        color: root.cInkPrimary
-                                        opacity: root.ageOpacity
+                                        color: root.chineseCard ? root.ageInk(root.primaryStatusUpdatedAt) : root.cInkPrimary
+                                        opacity: root.chineseCard ? 1 : root.ageOpacity
                                         font.pixelSize: root.pxAge
                                         Layout.preferredWidth: headerRow.edgeWidth
                                         Layout.minimumWidth: headerRow.edgeWidth
@@ -2355,7 +2379,6 @@ Item {
                                                 || root.isAirborne(mobilityBlock.presented))) ? qsTr("移动") : qsTr("载具")
                                             color: root.cText2
                                             font.pixelSize: root.pxMeta
-                                            typeWeight: Font.Normal
                                         }
                                         CardTicker {
                                             objectName: "policeMobilityValue"
@@ -2414,7 +2437,6 @@ Item {
                                             text: locationBlock.presented ? (locationBlock.presented.kind === "deployment" ? qsTr("警力部署点") : qsTr("已知位置")) : ""
                                             color: root.cText2
                                             font.pixelSize: root.pxMeta
-                                            typeWeight: Font.Normal
                                         }
                                         CardTicker {
                                             objectName: "policeLocationValue"
@@ -2478,6 +2500,8 @@ Item {
                                             id: appearanceBadges
                                             anchors.right: parent.right
                                             anchors.verticalCenter: parent.verticalCenter
+                                            // Lower the smaller badge text to the heading baseline.
+                                            anchors.verticalCenterOffset: root.chineseCard ? (root.pxBody-root.pxAge)/2 : 0
                                             spacing: 6
                                             Rectangle {
                                                 objectName: "policeThreatChip"
@@ -2504,7 +2528,7 @@ Item {
                                                     text: threatPresence.content ? String(root.threatLabel(threatPresence.content)) : ""
                                                     color: "#FFFFFF"
                                                     font.pixelSize: root.pxAge
-                                                    typeWeight: Font.DemiBold
+                                                    typeWeight: root.badgeWeight
                                                 }
                                             }
                                             Rectangle {
@@ -2986,6 +3010,9 @@ Item {
 
                         RowLayout {
                             id: majorRow
+                            layer.enabled: root.smoothChinese && visible && width > 0 && height > 0
+                            layer.smooth: true
+                            layer.textureSize: root.panelTexture(width, height, root.statusPlacement)
                             layoutDirection: root.statusMirrored ? Qt.RightToLeft : Qt.LeftToRight
                             anchors.left: parent.left
                             anchors.verticalCenter: parent.verticalCenter
@@ -3201,7 +3228,6 @@ Item {
         property real bodyLevel: 1
         property real bodyShiftX: 0
         property real badgeLevel: 1
-        property real badgeShiftY: 0
         property real channelPulse: 0
         property real iconPulse: 0
         readonly property bool shown: platePresence.shown
@@ -3239,7 +3265,7 @@ Item {
             : presented.role === "military" ? "#AFC49B"
             : presented.role === "air_dispatch" || presented.role === "air_unit" ? "#96CEDB"
             : "#91B6DF"
-        FontMetrics { id: speakerMetrics; font.family: root.labelFont; font.pixelSize: root.pxCaption; font.weight: Font.Medium }
+        FontMetrics { id: speakerMetrics; font.family: root.labelFont; font.pixelSize: root.pxCaption; font.weight: root.speakerWeight }
         ToneTransition { id: channelTone; targetColor: plate.channelInk; durationMs: 140 }
 
         function snapshot() {
@@ -3258,7 +3284,6 @@ Item {
         function singleLine(text) {
             return String(text || "").replace(/[\r\n\u2028\u2029]+/g," ")
         }
-        FontMetrics { id: primaryMetrics; font.family: root.captionFont(plate.presented.text); font.pixelSize: root.pxCaption; font.weight: root.primaryCaptionWeight(plate.presented.text) }
         TextMetrics { id: measurePrimary; font.pixelSize: root.pxCaption }
         TextMetrics { id: measureSource; font.pixelSize: root.pxSource; font.weight: Font.Normal }
         function lineWidth(metrics, text, weight) {
@@ -3288,7 +3313,7 @@ Item {
         function clearPresentation() {
             stopContentMotion(); widthMorph.stop(); heightMorph.stop()
             pending = null; switchPhase = "idle"
-            bodyLevel = 1; bodyShiftX = 0; badgeLevel = 1; badgeShiftY = 0
+            bodyLevel = 1; bodyShiftX = 0; badgeLevel = 1
             channelPulse = 0; iconPulse = 0
             presented = {text:"",role:"",label:"",sourceText:"",showEnglish:false,provisional:false,richHtml:"",key:""}
         }
@@ -3320,11 +3345,11 @@ Item {
             if (animate) {
                 bodyLevel = 0; bodyShiftX = changedRole ? -6 : -4
                 bodyIn.restart()
-                if (changedRole) { badgeIn.stop(); badgeLevel = 0; badgeShiftY = 5; badgeIn.restart(); channelFlash.restart() }
+                if (changedRole) { badgeIn.stop(); badgeLevel = 0; badgeIn.restart(); channelFlash.restart() }
                 iconFlash.restart()
             } else {
                 stopContentMotion()
-                bodyLevel = 1; bodyShiftX = 0; badgeLevel = 1; badgeShiftY = 0
+                bodyLevel = 1; bodyShiftX = 0; badgeLevel = 1
                 channelPulse = 0; iconPulse = 0
             }
             Qt.callLater(resizeFrame)
@@ -3338,7 +3363,7 @@ Item {
             if (!active || !inputCaption) return
             const value = snapshot()
             if (value.key === presented.key) {
-                if (switchPhase === "out") { stopContentMotion(); pending = null; switchPhase = "idle"; bodyLevel = 1; bodyShiftX = 0; badgeLevel = 1; badgeShiftY = 0; Qt.callLater(resizeFrame) }
+                if (switchPhase === "out") { stopContentMotion(); pending = null; switchPhase = "idle"; bodyLevel = 1; bodyShiftX = 0; badgeLevel = 1; Qt.callLater(resizeFrame) }
                 return
             }
             if (root.reducedMotion || value.provisional || !presented.text) {
@@ -3357,14 +3382,14 @@ Item {
             if (changedRole && !badgeOut.running) {
                 badgeIn.stop(); badgeOut.duration = Math.max(1,60-(Date.now()-fadeStartedAt)); badgeOut.restart()
             }
-            if (!changedRole && badgeOut.running) { badgeOut.stop(); badgeLevel = 1; badgeShiftY = 0 }
+            if (!changedRole && badgeOut.running) { badgeOut.stop(); badgeLevel = 1 }
         }
         function finishMotionNow() {
             if (!active) { clearPresentation(); return }
             const value = snapshot()
             if (value.key !== presented.key) { settle(value,false,false); return }
             stopContentMotion(); pending = null; switchPhase = "idle"
-            bodyLevel = 1; bodyShiftX = 0; badgeLevel = 1; badgeShiftY = 0
+            bodyLevel = 1; bodyShiftX = 0; badgeLevel = 1
             channelPulse = 0; iconPulse = 0; instantSize = true
             resizeFrame()
         }
@@ -3377,11 +3402,7 @@ Item {
             NumberAnimation { target: plate; property: "bodyShiftX"; to: 0; duration: plate.enterMs; easing.type: Easing.OutCubic }
             onFinished: { if (plate.switchPhase === "in") plate.switchPhase = "idle" }
         }
-        ParallelAnimation {
-            id: badgeIn
-            NumberAnimation { target: plate; property: "badgeLevel"; to: 1; duration: 140; easing.type: Easing.OutCubic }
-            NumberAnimation { target: plate; property: "badgeShiftY"; to: 0; duration: 140; easing.type: Easing.OutCubic }
-        }
+        NumberAnimation { id: badgeIn; target: plate; property: "badgeLevel"; to: 1; duration: 140; easing.type: Easing.OutCubic }
         NumberAnimation { id: channelFlash; target: plate; property: "channelPulse"; from: 1; to: 0; duration: 140; easing.type: Easing.OutCubic }
         NumberAnimation { id: iconFlash; target: plate; property: "iconPulse"; from: 1; to: 0; duration: 140; easing.type: Easing.OutCubic }
         NumberAnimation { id: widthMorph; target: plate; property: "frameWidth"; duration: plate.enterMs; easing.type: Easing.OutCubic }
@@ -3442,6 +3463,9 @@ Item {
 
             RowLayout {
                 id: captionRow
+                layer.enabled: root.smoothChinese && visible && width > 0 && height > 0
+                layer.smooth: true
+                layer.textureSize: root.panelTexture(width, height, root.radioPlacement)
                 objectName: "policeCaptionMainRow"
                 x: plate.horizontalPadding-bgRect.x
                 width: Math.max(0,plate.layoutWidth-2*plate.horizontalPadding)
@@ -3449,19 +3473,18 @@ Item {
                 onImplicitHeightChanged: Qt.callLater(plate.resizeFrame)
                 spacing: plate.inlineGap
 
-                // Keep the speaker beside the middle of the entire left-aligned
-                // dialogue block, including the original line in bilingual mode.
+                // Center the speaker beside the full bilingual block. When only
+                // one line is present, use its baseline even in bilingual mode.
                 Item {
                     id: badgeCol
                     objectName: "policeCaptionIdentityLayer"
                     opacity: plate.badgeLevel
-                    transform: Translate { y: plate.badgeShiftY }
                     visible: !!plate.presented.text
                     Layout.preferredWidth: plate.badgeReserve
                     Layout.minimumWidth: plate.badgeReserve
                     Layout.maximumWidth: plate.badgeReserve
-                    implicitHeight: Math.max(root.radioIconSize, Math.ceil(primaryMetrics.height))
-                    Layout.alignment: Qt.AlignVCenter
+                    implicitHeight: Math.max(root.radioIconSize, captionBody.implicitHeight)
+                    Layout.alignment: Qt.AlignTop
                     // AFTER v4: no badge chip. Speaker icon (20) + "역할:" in the role colour,
                     // the same size/weight as the line (GTA6 subtitle grammar).
                     Item {
@@ -3474,7 +3497,7 @@ Item {
                             anchors.fill: parent
                             ClueIcon {
                                 objectName: "policeCaptionSpeakerIcon"
-                                anchors.verticalCenter: parent.verticalCenter
+                                y: (parent.height-height)/2
                                 name: root.speakerIcon(plate.presented.role)
                                 width: root.radioIconSize
                                 height: root.radioIconSize
@@ -3497,12 +3520,15 @@ Item {
                                 id: captionBadgeLabel
                                 objectName: "policeCaptionBadgeLabel"
                                 x: root.radioIconSize + 6
-                                anchors.verticalCenter: parent.verticalCenter
+                                TextMetrics { id: nameMetrics; font: captionBadgeLabel.font; text: captionBadgeLabel.text }
+                                y: sourceTicker.visible
+                                    ? parent.height/2 - (nameMetrics.tightBoundingRect.y + nameMetrics.tightBoundingRect.height/2) - baselineOffset
+                                    : primaryTicker.baselineOffset - baselineOffset
                                 text: plate.badgeText ? plate.badgeText + ":" : ""
                                 textFormat: Text.PlainText
                                 color: plate.presented.provisional ? root.cText2 : channelTone.value
                                 font.pixelSize: root.pxCaption
-                                font.weight: Font.Medium
+                                font.weight: root.speakerWeight
                             }
                         }
                     }
@@ -3513,15 +3539,17 @@ Item {
                     }
                 }
                 Column {
+                    id: captionBody
                     objectName: "policeCaptionBodyLayer"
                     opacity: plate.bodyLevel
                     transform: Translate { x: plate.bodyShiftX }
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
-                    Layout.alignment: Qt.AlignVCenter
+                    Layout.alignment: Qt.AlignTop
                     spacing: 3
 
                     DispatchTicker {
+                        id: primaryTicker
                         objectName: "policeCaptionPrimaryTicker"
                         layoutSettled: !widthMorph.running && !heightMorph.running
                         width: parent.width
@@ -3542,6 +3570,7 @@ Item {
                         resetKey: plate.presented.key
                     }
                     DispatchTicker {
+                        id: sourceTicker
                         objectName: "policeCaptionSourceTicker"
                         visible: plate.presented.showEnglish && text.length > 0
                         layoutSettled: !widthMorph.running && !heightMorph.running

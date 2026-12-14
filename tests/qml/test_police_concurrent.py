@@ -3,8 +3,8 @@ import argparse,copy,json,os
 from pathlib import Path
 os.environ.setdefault('QT_QPA_PLATFORM','offscreen')
 os.environ.setdefault('QT_QUICK_BACKEND','software')
-from PySide6.QtCore import QObject,QRectF,QUrl
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtCore import QObject,QPointF,QRectF,QUrl
+from PySide6.QtGui import QGuiApplication,QFontMetricsF
 from PySide6.QtQml import QQmlApplicationEngine,QJSValue
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
@@ -41,6 +41,11 @@ Display.Hud { id:hud; objectName:"hud"; anchors.fill:parent }
     def shown():return [x for x in plates if val(x,'shown')]
     def plate(key):return next(x for x in live() if json.loads(val(x,'presented')['identity'])[0]==key)
     def rect(x):return x.mapRectToScene(QRectF(0,0,x.width(),x.height()))
+    def baseline(item):
+        return item.mapToScene(QPointF(0,item.baselineOffset())).y()
+    def ink_center(item):
+        bounds=QFontMetricsF(val(item,'font')).tightBoundingRect(val(item,'text'))
+        return item.mapToScene(QPointF(0,item.baselineOffset()+bounds.center().y())).y()
     def check(name,ok):
         if not ok:(a.out_dir/'failure.json').write_text(json.dumps(dict(check=name,warnings=warnings,plates=[dict(active=val(x,'active'),shown=val(x,'shown'),presented=val(x,'presented'),rect=list(rect(x).getRect())) for x in plates]),ensure_ascii=False,indent=2))
         assert ok,name
@@ -67,7 +72,7 @@ Display.Hud { id:hud; objectName:"hud"; anchors.fill:parent }
             for x in live():
                 zh,en=ticks[id(x)],english[id(x)]
                 primary_row=x.findChild(QQuickItem,'policeCaptionMainRow')
-                speaker=x.findChild(QQuickItem,'policeCaptionIdentityLayer')
+                speaker=x.findChild(QQuickItem,'policeCaptionBadgeLabel')
                 dialogue=x.findChild(QQuickItem,'policeCaptionBodyLayer')
                 translation=zh.findChild(QQuickItem,'policeCaptionPrimaryLine')
                 original=en.findChild(QQuickItem,'policeCaptionSourceLine')
@@ -75,11 +80,11 @@ Display.Hud { id:hud; objectName:"hud"; anchors.fill:parent }
                     en.isVisible() and rect(zh).bottom()+2.9<=rect(en).top() and val(en,'font').pixelSize()<val(zh,'font').pixelSize()
                     and val(translation,'lineCount')==1
                     and val(original,'lineCount')==1)
-                check(prefix+'bilingual lines share the text column left edge and the speaker is centered vertically',
+                check(prefix+'bilingual lines share the text column left edge and the speaker is centered between them',
                       abs(rect(primary_row).left()-rect(x).left()-14)<.51
                       and abs(rect(translation).left()-rect(dialogue).left())<.51
                       and abs(rect(original).left()-rect(dialogue).left())<.51
-                      and abs(rect(speaker).center().y()-rect(dialogue).center().y())<.51)
+                      and abs(ink_center(speaker)-rect(dialogue).center().y())<.75)
             two_officer=cue('officer-two','officer','我正在后方跟进。','I am following behind.')
             apply([one,two_officer])
             check(prefix+'two officers are never merged by their shared role or resource channel',len(live())==2 and all(val(x,'presented')['role']=='officer' for x in live()))
@@ -186,7 +191,7 @@ Display.Hud { id:hud; objectName:"hud"; anchors.fill:parent }
     headline=card.findChild(QQuickItem,'policeVisualHeadline')
     for corner in ('topLeft','bottomRight'):
         apply([one,two,dict(third,updatedAt=99)],timeSeconds=100,policeStatus=report,policeDisplayMode=1,
-              policeLanguageMode=2,policePosition=corner,position='belowOfficial',policeRadioSize=0)
+              policeLanguageMode=2,policePosition=corner,position='belowOfficial',policeRadioSize=0,uiLocale='zh-CN')
         line=plate('officer-one')
         badge=line.findChild(QQuickItem,'policeCaptionBadgeLabel')
         sizes=[]
@@ -197,16 +202,47 @@ Display.Hud { id:hud; objectName:"hud"; anchors.fill:parent }
                   and val(ticks[id(line)],'font').pixelSize()==main
                   and english[id(line)].isVisible() and val(english[id(line)],'font').pixelSize()==source
                   and val(badge,'font').pixelSize()==main)
+            for language in (0,1,2):
+                apply(policeLanguageMode=language)
+                def language_ready():
+                    return len(live()) == 3 and all(
+                        english[id(row)].isVisible() == (language == 2)
+                        and (val(row,'presented')['text'] == val(row,'presented')['sourceText']) == (language == 1)
+                        and abs(row.height()-val(row,'frameHeightTarget')) < .01 for row in live())
+                for _ in range(20):
+                    if language_ready():
+                        break
+                    QTest.qWait(10)
+                check(f'{corner} size {main} switches to language mode {language}', language_ready())
+                for row in live():
+                    label=row.findChild(QQuickItem,'policeCaptionBadgeLabel')
+                    glyph=row.findChild(QQuickItem,'policeCaptionSpeakerIcon')
+                    primary=row.findChild(QQuickItem,'policeCaptionPrimaryLine')
+                    body=row.findChild(QQuickItem,'policeCaptionBodyLayer')
+                    label_error = (ink_center(label)-rect(body).center().y() if language == 2
+                                   else baseline(label)-baseline(primary))
+                    check(f'{corner} size {main} mode {language} aligns the name and icon to the displayed lines',
+                          abs(label_error) < (.75 if language == 2 else .01)
+                          and abs(rect(glyph).center().y()-rect(body).center().y()) < .51)
             boxes=sorted([rect(p) for p in live()],key=lambda r:r.top())
             check(f'{corner} preset {preset} keeps all three radio lines clear of each other and the board',
                   all(a.bottom()+7.9<=b.top() for a,b in zip(boxes,boxes[1:]))
                   and all(not box.intersects(rect(card)) for box in boxes)
-                  and val(headline,'font').pixelSize()==13)
+                  and val(headline,'font').pixelSize()==18)
             sizes.append((line.width(),line.height()))
             if corner=='topLeft':
                 w.grabWindow().save(str(a.out_dir/f'police-radio-size-{preset}.png'))
         check(corner+' the fitted bilingual plate grows in both dimensions and returns to medium',
               all(a<b<c and b==d for a,b,c,d in zip(*sizes)))
+    # A missing or identical source leaves one actual line even in bilingual mode.
+    for source_text in ('',one['translation']):
+        apply([dict(one,original=source_text)],policeLanguageMode=2,wait=140)
+        row=plate('officer-one')
+        label=row.findChild(QQuickItem,'policeCaptionBadgeLabel')
+        primary=row.findChild(QQuickItem,'policeCaptionPrimaryLine')
+        check('bilingual fallback shares the single visible baseline',
+              not english[id(row)].isVisible() and abs(baseline(label)-baseline(primary)) < .01)
+    apply([one,two,dict(third,updatedAt=99)])
     custom=dict(version=1,modules=dict(policeRadio=dict(x=.2,y=.2,scale=1.5)))
     apply(customLayout=custom,policeRadioSize=2)
     check('custom placement still scales the original 18/14 px baseline',

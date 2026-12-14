@@ -41,7 +41,7 @@ def main():
     engine.loadData(b'''import QtQuick
 import "overlay" as Display
 Window { width:1920; height:1080; visible:true; color:"transparent"
-    Display.PoliceChannelOverlay { anchors.fill:parent; reducedMotion:true }
+    Display.PoliceChannelOverlay { anchors.fill:parent; uiLocale:"zh-CN"; reducedMotion:true }
 }''', QUrl.fromLocalFile(str(ROOT/'qml/Veyra/PoliceTickerTest.qml')))
     assert engine.rootObjects(), warnings
     win = engine.rootObjects()[0]
@@ -106,6 +106,9 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
                   all(abs(x.mapToScene(QPointF(0,x.height()/2)).y()-centre) <= .5 for x in (icon,headline,age)))
     hud.setProperty('position', 'topLeft')
     apply(base,short)
+    check('combined Chinese sight and search title fits beside the badge and clock',
+          val(headline, 'font').pixelSize() == 15 and val(headline, 'overflow') == 0
+          and val(headline, 'pages') == ['失去目视 · 搜寻中'])
     check('status card has equal 14px left and right content insets',
           content.x() == 14 and panel.width()-content.x()-content.width() == 14)
     check('top-left remains aligned with minimap and clear of native bars',
@@ -382,10 +385,11 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
         icon = visible('policeCaptionSpeakerIcon')[0]
         identity = visible('policeCaptionIdentityLayer')[0]
         body = visible('policeCaptionBodyLayer')[0]
-        check(role+' speaker is inline with the primary text, ahead of the body',
+        check(role+' speaker is centered beside both lines of bilingual speech',
               abs(badge.mapToScene(QPointF(badge.width(),0)).x()-identity.mapToScene(QPointF(identity.width(),0)).x()) <= .5
               and abs(icon.mapToScene(QPointF(0,icon.height()/2)).y()-badge.mapToScene(QPointF(0,badge.height()/2)).y()) <= .5
-              and abs(badge.mapToScene(QPointF(0,badge.height()/2)).y()-body.mapToScene(QPointF(0,body.height()/2)).y()) <= .5)
+              and abs(badge.mapToScene(QPointF(0,badge.height()/2)).y()
+                      -body.mapToScene(QPointF(0,body.height()/2)).y()) <= .5)
     apply(base,dict(long,identity='long-two-language-rows',sourceText='All units, maintain observation and proceed to nearby junctions to assist the search. '*3))
     hud.setProperty('reducedMotion',False)
     QTest.qWait(1600)
