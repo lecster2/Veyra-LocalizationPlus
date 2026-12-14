@@ -196,20 +196,24 @@ Window {
             assert headline_font.family() == card_families[locale], (case, headline_font.family())
             chinese_card = locale in ("zh-CN", "zh-TW")
             labels = (
-                (headline_item, QFont.Bold, 18, 13),
-                (badge.findChild(QQuickItem, "policeStatusBadgeLabel"), QFont.DemiBold, 13, 11),
-                (card.findChild(QQuickItem, "policeVisualAge"), QFont.Normal, 13, 11),
-                (card.findChild(QQuickItem, "policeLocationLabel"), QFont.Normal, 13, 11),
-                (card.findChild(QQuickItem, "policeMobilityValue"), QFont.Medium, 15, 12),
+                # Item, Chinese weight and size, other locales' weight and size.
+                (headline_item, QFont.Medium, 20, QFont.Bold, 13),
+                (badge.findChild(QQuickItem, "policeStatusBadgeLabel"), QFont.Medium, 15, QFont.DemiBold, 11),
+                (card.findChild(QQuickItem, "policeVisualAge"), QFont.Normal, 15, QFont.Normal, 11),
+                (card.findChild(QQuickItem, "policeLocationLabel"), QFont.Normal, 15, QFont.Normal, 11),
+                (card.findChild(QQuickItem, "policeAppearanceHeading"), QFont.Medium, 17, QFont.Normal, 12),
+                (card.findChild(QQuickItem, "policeMobilityValue"), QFont.Normal, 18, QFont.Medium, 12),
                 (next(x for x in descendants(card)
-                      if x.objectName() == "policeClothingDescription" and x.isVisible()), QFont.Medium, 15, 12),
+                      if x.objectName() == "policeClothingDescription" and x.isVisible()), QFont.Normal, 18, QFont.Medium, 12),
             )
-            for item, weight, zh_size, other_size in labels:
+            for item, zh_weight, zh_size, other_weight, other_size in labels:
                 font = item.property("font")
-                if chinese_card:
-                    weight = QFont.Medium
+                weight = zh_weight if chinese_card else other_weight
                 assert font.pixelSize() == (zh_size if chinese_card else other_size), (case, item.objectName(), font.pixelSize())
                 assert font.weight() == weight, (case, item.objectName(), font.weight())
+                scaled_item = item.findChild(QQuickItem, item.objectName() + "Line") or item
+                shrink = font.pixelSize() * (1 - scaled_item.scale()) * 4/3
+                assert abs(shrink - (1 if chinese_card else 0)) < .01, (case, item.objectName(), shrink)
                 if font.family() not in ("SUIT", "Source Han Sans SC"):
                     assert font.variableAxisValue(QFont.Tag("wght")) == weight, (case, item.objectName())
             layout = QTextLayout(headline_item.property("text"), headline_font)

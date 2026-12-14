@@ -299,20 +299,25 @@ Item {
     readonly property real designHeight: hudScale > 0 ? vH/hudScale : 1080
     readonly property bool hasVideoArea: hudScale > 0
     readonly property string layoutMode: "proportional"
-    // Chinese cards use Medium at 18/15/13. Combined sight/search
-    // reports use the body size so the badge and clock stay on the same line.
     readonly property bool chineseCard: cardLocale.startsWith("zh-")
-    readonly property int pxHeadline: chineseCard ? (mergeSearch ? pxBody : 18) : 13
-    readonly property int pxBody: chineseCard ? 15 : 12
-    readonly property int pxMeta: chineseCard ? 13 : 11
+    readonly property int pxHeadline: chineseCard ? 20 : 13
+    readonly property int pxHeading: chineseCard ? 17 : 12
+    readonly property int pxBody: chineseCard ? 18 : 12
+    readonly property int pxSupport: chineseCard ? 15 : 12
+    readonly property int pxMeta: chineseCard ? 15 : 11
     readonly property int pxAge: pxMeta
     readonly property int headlineWeight: chineseCard ? Font.Medium : Font.Bold
     readonly property int badgeWeight: chineseCard ? Font.Medium : Font.DemiBold
-    readonly property int cardLabelWeight: chineseCard ? Font.Medium : Font.Normal
+    readonly property int bodyWeight: chineseCard ? Font.Normal : Font.Medium
+    readonly property int headingWeight: chineseCard ? Font.Medium : Font.Normal
     readonly property int speakerWeight: chineseCard ? Font.Normal : Font.Medium
     readonly property int radioSizeIndex: radioPlacement ? 0 : Math.max(0, Math.min(2, radioSizePreset))
-    readonly property int pxCaption: [18,20,23][radioSizeIndex]
-    readonly property int pxSource: [14,16,18][radioSizeIndex]
+    readonly property int pxCaption: [18,24,28][radioSizeIndex]
+    readonly property int pxSource: [14,19,22][radioSizeIndex]
+    // Qt font.pixelSize is integral. Scale glyphs (not icons or panel margins)
+    // by the fractional design delta: 1 px on the card and 2 px on radio at 1440p.
+    function cardTextScale(px) { return chineseCard && px > 0 ? 1 - 0.75/px : 1 }
+    function radioTextScale(px) { return px > 0 ? 1 - 1.5/px : 1 }
     readonly property int clueIconSize: 16
     readonly property int clueGap: 6
     readonly property int supportChipHeight: 22
@@ -330,8 +335,9 @@ Item {
     readonly property real chipAgeColumnWidth: Math.ceil(Math.max(ageMetrics.advanceWidth(qsTr("%1秒前").arg(59)), ageMetrics.advanceWidth(qsTr("%1分钟前").arg(1))))
     CardMetrics { id: metaMetrics; font.pixelSize: root.pxMeta }
     CardMetrics { id: supportMetrics; font.pixelSize: root.pxMeta }
-    CardMetrics { id: depMetrics; font.pixelSize: root.pxBody }
-    CardMetrics { id: smallMetaMetrics; font.pixelSize: Math.max(11,root.pxMeta-1) }
+    CardMetrics { id: depMetrics; font.pixelSize: root.pxSupport }
+    CardMetrics { id: headingMetrics; font.pixelSize: root.pxHeading; typeWeight: root.headingWeight }
+    CardMetrics { id: smallMetaMetrics; font.pixelSize: root.pxMeta }
     CardMetrics { id: ageMetrics; font.pixelSize: root.pxMeta }
 
     FontLoader { id: policeCaptionChineseFont; source: "fonts/SourceHanSansSC-Regular.otf" }
@@ -412,7 +418,10 @@ Item {
     onCardLocaleChanged: Qt.callLater(arrangeStatusContent)
 
     component CardText: HudText {
-        property int typeWeight: root.cardLabelWeight
+        scale: root.cardTextScale(font.pixelSize)
+        transformOrigin: horizontalAlignment === Text.AlignRight ? Item.Right
+            : horizontalAlignment === Text.AlignHCenter ? Item.Center : Item.Left
+        property int typeWeight: Font.Normal
         readonly property string typeFamily: root.cardFont(text)
         font.family: typeFamily
         font.weight: typeWeight
@@ -431,6 +440,7 @@ Item {
         }
     }
     component CardTicker: DispatchTicker {
+        textScale: root.cardTextScale(font.pixelSize)
         property int typeWeight: Font.Medium
         readonly property string typeFamily: root.cardFont(text)
         font.family: typeFamily
@@ -439,7 +449,7 @@ Item {
     }
     component CardMetrics: FontMetrics {
         property string sample: ""
-        property int typeWeight: root.cardLabelWeight
+        property int typeWeight: Font.Normal
         readonly property string typeFamily: root.cardFont(sample)
         font.family: typeFamily
         font.weight: typeWeight
@@ -558,21 +568,21 @@ Item {
     readonly property real desiredStatusWidth: {
         const values = [0], factColumns = labelColumnWidth+glyphColumnWidth+3*factGap
         if (visualObj || searchObj || wantedStyleObj)
-            values.push(headlineMetrics.advanceWidth(headerTitle)+16+2*Math.max(badgeMetrics.advanceWidth(statusBadgeText())+12,
+            values.push(headlineMetrics.advanceWidth(headerTitle)*cardTextScale(pxHeadline)+16+2*Math.max(badgeMetrics.advanceWidth(statusBadgeText())+12,
                 primaryStatusUpdatedAt >= 0 ? ageMetrics.advanceWidth(formatAge(primaryStatusUpdatedAt,false)) : 0))
         // Long facts widen the board up to the minimap width, then slide.
-        if (mobilityObj) values.push(clueIconSize+clueGap+metaMetrics.advanceWidth(qsTr("载具"))+clueGap+clothingMetrics.advanceWidth(mobilityLabel))
+        if (mobilityObj) values.push(clueIconSize+clueGap+metaMetrics.advanceWidth(qsTr("载具"))+clueGap+clothingMetrics.advanceWidth(mobilityLabel)*cardTextScale(pxBody))
         if (locationObj) {
-            values.push(clueIconSize+clueGap+metaMetrics.advanceWidth(qsTr("已知位置"))+clueGap+clothingMetrics.advanceWidth(locationText(locationObj)))
+            values.push(clueIconSize+clueGap+metaMetrics.advanceWidth(qsTr("已知位置"))+clueGap+clothingMetrics.advanceWidth(locationText(locationObj))*cardTextScale(pxBody))
         }
         if (appearanceColumns.length || threatObj) {
             // Suspect row: [pair icon] heading … threat label (one line).
-            values.push(clueIconSize+clueGap+clothingMetrics.advanceWidth(appearanceHeadingText)+8
+            values.push(clueIconSize+clueGap+headingMetrics.advanceWidth(appearanceHeadingText)+8
                 +(threatObj ? metaMetrics.advanceWidth(threatLabel(threatObj))+8 : 0))
             // People are one column: name line, then the identity line (slides) or one row per garment.
             if (appearanceColumns.length) {
-                const personWidth = Math.max(...appearanceColumns.map(person => Math.max(clothingMetrics.advanceWidth(personTitle(person)),
-                    clueIconSize+clueGap+clothingMetrics.advanceWidth(appearanceText(person)),
+                const personWidth = Math.max(...appearanceColumns.map(person => Math.max(headingMetrics.advanceWidth(personTitle(person)),
+                    clueIconSize+clueGap+clothingMetrics.advanceWidth(appearanceText(person))*cardTextScale(pxBody),
                     ...person.rows.map(row => clueIconSize+clueGap+clothingMetrics.advanceWidth(row.description)))))
                 values.push(peopleColumns*personWidth + (peopleColumns-1)*24)
             }
@@ -898,7 +908,7 @@ Item {
     }
     property var textColors: ({})
     component FactText: CardText {
-        typeWeight: Font.Medium
+        typeWeight: root.bodyWeight
         id: inkText
         required property string inkKey
         property color targetInk: root.cInkPrimary
@@ -952,6 +962,7 @@ Item {
         property bool alignShortRight: false
         property int pageIndex: 0
         property bool ready: false
+        property real textScale: 1
         property real xStretch: 1
         property var shadowTaps: []
         readonly property string singleLine: text.replace(/[\r\n]+/g, " ")
@@ -967,17 +978,17 @@ Item {
             const out = [], chars = Array.from(singleLine)
             let line = ""
             for (const ch of chars) {
-                if (line && metrics.advanceWidth(line+ch)*xStretch > Math.max(1,width)) { out.push(line); line = "" }
+                if (line && metrics.advanceWidth(line+ch)*xStretch*textScale > Math.max(1,width)) { out.push(line); line = "" }
                 line += ch
             }
             if (line || !out.length) out.push(line)
             return out
         }
         FontMetrics { id: metrics; font: ticker.font }
-        implicitWidth: Math.ceil(lineMetrics.advanceWidth*xStretch)
-        implicitHeight: Math.ceil(metrics.height)
+        implicitWidth: Math.ceil(lineMetrics.advanceWidth*xStretch*textScale)
+        implicitHeight: Math.ceil(metrics.height*textScale)
         height: implicitHeight
-        baselineOffset: tickerText.y + tickerText.baselineOffset
+        baselineOffset: tickerText.y + tickerText.baselineOffset*textScale
         clip: true
         Accessible.name: text
         function restart() {
@@ -1011,6 +1022,8 @@ Item {
             model: ticker.shadowTaps
             delegate: HudText {
                 required property var modelData
+                scale: ticker.textScale
+                transformOrigin: Item.TopLeft
                 x: tickerText.x + modelData[0]
                 y: tickerText.y + modelData[1]
                 opacity: modelData[2]
@@ -1026,9 +1039,11 @@ Item {
             objectName: ticker.textObjectName
             readonly property rect inkBounds: lineMetrics.tightBoundingRect
             x: ticker.overflow > 0 ? -ticker.offset
-                : ticker.alignShortRight ? Math.max(0,ticker.width-width*ticker.xStretch)
-                : ticker.centerShortText ? Math.max(0,(ticker.width-width*ticker.xStretch)/2) : 0
-            y: (ticker.height-inkBounds.height)/2-baselineOffset-inkBounds.y
+                : ticker.alignShortRight ? Math.max(0,ticker.width-width*ticker.xStretch*ticker.textScale)
+                : ticker.centerShortText ? Math.max(0,(ticker.width-width*ticker.xStretch*ticker.textScale)/2) : 0
+            scale: ticker.textScale
+            transformOrigin: Item.TopLeft
+            y: ticker.height/2 - (baselineOffset + inkBounds.y + inkBounds.height/2)*scale
             transform: Scale { xScale: ticker.xStretch }
             text: ticker.motionAllowed
                 ? (ticker.richText.replace(/<br\s*\/?>/gi," ") || root.escapeHtml(ticker.singleLine))
@@ -1409,7 +1424,7 @@ Item {
     readonly property int clothingRowCount: Math.min(3,Math.max(0,...appearanceColumns.map(p => p.rows.length)))
     readonly property real personColumnWidth: (statusContent.width - (appearanceColumns.length > 1 ? 24 : 0))
         / Math.min(2, Math.max(1, appearanceColumns.length))
-    CardMetrics { id: clothingMetrics; font.pixelSize: root.pxBody; typeWeight: Font.Medium }
+    CardMetrics { id: clothingMetrics; font.pixelSize: root.pxBody; typeWeight: root.bodyWeight }
     function clothingBandHeight(key) {
         return Math.ceil(clothingMetrics.height + 2)
     }
@@ -1533,8 +1548,10 @@ Item {
         default: return message("responding", qsTr("正在响应"))
         }
     }
-    // Area-alert labels are split at " · ": badge "区域警戒" + title.
-    readonly property string headerTitle: wantedHeat && headerLabel.indexOf(" · ") >= 0
+    // When the badge already names the first state, leave room for the
+    // second state at full size. Keep headerLabel intact for state matching.
+    readonly property string headerTitle: (wantedHeat || (chineseCard && headerLabel.startsWith(statusBadgeText() + " · ")))
+        && headerLabel.indexOf(" · ") >= 0
         ? headerLabel.slice(headerLabel.indexOf(" · ")+3) : headerLabel
     // v1.1 support label (D): stroke colour by risk, white glyph, no circle.
     function stageIconName(stage, unit, direction) {
@@ -1591,8 +1608,8 @@ Item {
     // Height of one person block: name (unless generic) + appearance line (icon) + one row per garment.
     function personBlockHeight(p, slot) {
         if (!p) return 0
-        const line = Math.max(clueIconSize, Math.ceil(clothingMetrics.height))
-        const parts = [personTitleShown(p, slot) ? line : 0, appearanceText(p).length ? line : 0,
+        const line = Math.max(clueIconSize, Math.ceil(clothingMetrics.height*root.cardTextScale(root.pxBody)))
+        const parts = [personTitleShown(p, slot) ? Math.ceil(headingMetrics.height) : 0, appearanceText(p).length ? line : 0,
                        p.rows.length ? p.rows.length*(clothingBandHeight("")+2)-2 : 0].filter(h => h > 0)
         return parts.reduce((a,b) => a+b, 0) + 2*Math.max(0, parts.length-1)
     }
@@ -2219,7 +2236,7 @@ Item {
                                         Layout.preferredWidth: headerRow.edgeWidth
                                         Layout.minimumWidth: headerRow.edgeWidth
                                         Layout.maximumWidth: headerRow.edgeWidth
-                                        Layout.preferredHeight: 18
+                                        Layout.preferredHeight: statusBadge.height
                                         // The badge, rather than the card perimeter, carries the wanted-star style.
                                         Rectangle {
                                             id: statusBadge
@@ -2227,12 +2244,13 @@ Item {
                                             anchors.left: parent.left
                                             anchors.verticalCenter: parent.verticalCenter
                                             width: Math.ceil(statusBadgeLabel.implicitWidth) + 12
-                                            height: 18
+                                            height: root.chineseCard ? root.pxAge + 5 : 18
                                             color: root.wantedOutline ? "transparent" : root.wantedRailTone
                                             border.width: root.wantedOutline ? 1 : 0
                                             border.color: root.wantedRailTone
                                             CardRowText {
                                                 id: statusBadgeLabel
+                                                transformOrigin: Item.Center
                                                 objectName: "policeStatusBadgeLabel"
                                                 anchors.centerIn: parent
                                                 text: root.statusBadgeText()
@@ -2393,7 +2411,7 @@ Item {
                                                 .filter(v => v).join(" · ")
                                             color: mobilityBlock.presented ? root.factValueInk(mobilityBlock.presented.updatedAt, false) : root.cInkPrimary
                                             font.pixelSize: root.pxBody
-                                            typeWeight: Font.Medium
+                                            typeWeight: root.bodyWeight
                                             pixelsPerSecond: 28
                                             Rectangle { objectName: "policeVehicleHighlight"; anchors.fill: parent; radius: 1; color: "white"; opacity: mobilityMotion.highlight; z: -1 }
                                         }
@@ -2448,7 +2466,7 @@ Item {
                                             text: root.locationText(locationBlock.presented)
                                             color: locationBlock.presented ? root.factValueInk(locationBlock.presented.updatedAt, false) : root.cInkPrimary
                                             font.pixelSize: root.pxBody
-                                            typeWeight: Font.Medium
+                                            typeWeight: root.bodyWeight
                                             pixelsPerSecond: 28
                                             Rectangle { objectName: "policeLocationHighlight"; anchors.fill: parent; radius: 1; color: "white"; opacity: locationMotion.highlight; z: -1 }
                                         }
@@ -2475,7 +2493,7 @@ Item {
                                         id: appearanceHeader
                                         objectName: "policeAppearanceHeader"
                                         width: parent.width
-                                        implicitHeight: Math.max(root.clueIconSize,Math.ceil(clothingMetrics.height),appearanceBadges.implicitHeight)
+                                        implicitHeight: Math.max(root.clueIconSize,Math.ceil(headingMetrics.height),appearanceBadges.implicitHeight)
                                         ClueIcon {
                                             id: suspectsIcon
                                             name: "clue-pair"
@@ -2493,7 +2511,8 @@ Item {
                                             text: root.appearanceHeadingText
                                             horizontalAlignment: Text.AlignLeft
                                             color: root.cInkPrimary
-                                            font.pixelSize: root.pxBody
+                                            font.pixelSize: root.pxHeading
+                                            typeWeight: root.headingWeight
                                             textFormat: Text.PlainText
                                         }
                                         RowLayout {
@@ -2501,7 +2520,7 @@ Item {
                                             anchors.right: parent.right
                                             anchors.verticalCenter: parent.verticalCenter
                                             // Lower the smaller badge text to the heading baseline.
-                                            anchors.verticalCenterOffset: root.chineseCard ? (root.pxBody-root.pxAge)/2 : 0
+                                            anchors.verticalCenterOffset: root.chineseCard ? (root.pxHeading-root.pxAge)/2 : 0
                                             spacing: 6
                                             Rectangle {
                                                 objectName: "policeThreatChip"
@@ -2517,12 +2536,13 @@ Item {
                                                     revision: JSON.stringify(threatPresence.content)
                                                 }
                                                 implicitWidth: Math.ceil(threatText.implicitWidth) + 8
-                                                implicitHeight: 16
+                                                implicitHeight: root.chineseCard ? root.pxAge + 3 : 16
                                                 radius: 0
                                                 color: root.cThreatBg
                                                 border.width: 0
                                                 CardRowText {
                                                     id: threatText
+                                                    transformOrigin: Item.Center
                                                     objectName: "policeThreatLabel"
                                                     anchors.centerIn: parent
                                                     text: threatPresence.content ? String(root.threatLabel(threatPresence.content)) : ""
@@ -2536,12 +2556,13 @@ Item {
                                                 Layout.alignment: Qt.AlignVCenter
                                                 visible: root.identityInAppearanceHeader
                                                 implicitWidth: Math.ceil(identityText.implicitWidth) + 8
-                                                implicitHeight: 16
+                                                implicitHeight: root.chineseCard ? root.pxAge + 3 : 16
                                                 color: "transparent"
                                                 border.width: 1
                                                 border.color: Qt.rgba(1,1,1,0.28)
                                                 CardRowText {
                                                     id: identityText
+                                                    transformOrigin: Item.Center
                                                     objectName: "policeIdentityLabel"
                                                     anchors.centerIn: parent
                                                     text: root.suspectsObj ? root.suspectLabel(root.suspectsObj) || qsTr("身份已确认") : qsTr("身份已确认")
@@ -2558,9 +2579,9 @@ Item {
                                         // v1.1: one column; each person = name line (unless generic) + one sliding line.
                                         readonly property int columns: root.peopleColumns
                                         readonly property real targetColWidth: columns > 1 ? (width-24*(columns-1))/columns : width
-                                        readonly property real rowHeight: (root.appearanceColumns.some((p, i) => root.personTitleShown(p, i)) ? Math.ceil(clothingMetrics.height)+2 : 0)
+                                        readonly property real rowHeight: (root.appearanceColumns.some((p, i) => root.personTitleShown(p, i)) ? Math.ceil(headingMetrics.height)+2 : 0)
                                             + Math.max(0,...root.appearanceColumns.map(p => (root.appearanceText(p).length || !p.rows.length
-                                                    ? Math.max(root.clueIconSize,Math.ceil(clothingMetrics.height)) + (p.rows.length ? 2 : 0) : 0)
+                                                    ? Math.max(root.clueIconSize,Math.ceil(clothingMetrics.height*root.cardTextScale(root.pxBody))) + (p.rows.length ? 2 : 0) : 0)
                                                 + (p.rows.length ? root.clothingRowCount*(root.clothingBandHeight("")+2)-2 : 0)))
                                         height: Math.max(0, root.personOffset(Math.ceil(root.appearanceColumns.length/columns)*columns)-8)
                                         Rectangle {
@@ -2627,7 +2648,7 @@ Item {
                                                             horizontalAlignment: Text.AlignLeft
                                                             color: personAppearance.fact.dyeMarked === true || String(personAppearance.fact.marking || "").indexOf("染料") >= 0 ? root.dyeTitleInk(personAppearance.fact) : root.cInkPrimary
                                                             Accessible.description: text + (personAppearance.fact.dyeMarked === true ? qsTr("，染料包墨迹") : "")
-                                                            font.pixelSize: root.pxBody
+                                                            font.pixelSize: root.pxHeading
                                                             typeWeight: Font.Medium
                                                             elide: Text.ElideRight
                                                         }
@@ -2649,7 +2670,7 @@ Item {
                                                             centerShortText: false
                                                             text: root.appearanceText(personAppearance.fact)
                                                             color: root.factValueInk(personAppearance.updatedAt,false)
-                                                            typeWeight: Font.Medium
+                                                            typeWeight: root.bodyWeight
                                                             font.pixelSize: root.pxBody
                                                             pixelsPerSecond: 28
                                                             running: !personAppearance.retiring
@@ -2783,7 +2804,7 @@ Item {
                                                 }
                                             }
                                             color: root.cInkPrimary
-                                            font.pixelSize: root.pxBody
+                                            font.pixelSize: root.pxHeading
                                         }
                                     }
 
@@ -2892,7 +2913,7 @@ Item {
                                                         text: root.stageLabel(depChip.modelData)
                                                         color: root.factValueInk(depChip.modelData.updatedAt, false)
                                                         elide: Text.ElideRight
-                                                        font.pixelSize: root.pxBody
+                                                        font.pixelSize: root.pxSupport
                                                     }
                                                     CardText {
                                                         objectName: "policeDeploymentTime"
@@ -2900,7 +2921,7 @@ Item {
                                                         visible: false
                                                         text: root.formatAge(depChip.modelData.updatedAt, true)
                                                         color: root.ageInk(depChip.modelData.updatedAt)
-                                                        font.pixelSize: Math.max(11, root.pxMeta - 1)
+                                                        font.pixelSize: root.pxMeta
                                                         Layout.preferredWidth: root.chipAgeColumnWidth
                                                         Layout.minimumWidth: root.chipAgeColumnWidth
                                                         Layout.maximumWidth: root.chipAgeColumnWidth
@@ -3046,7 +3067,7 @@ Item {
                                         Layout.minimumWidth: 0
                                         text: majorPresence.content ? root.stageLabel(majorPresence.content) : ""
                                         color: "#FFFFFF"
-                                        font.pixelSize: root.pxBody
+                                        font.pixelSize: root.pxSupport
                                         elide: Text.ElideRight
                                     }
                                 }
@@ -3058,7 +3079,7 @@ Item {
                                 text: majorPresence.content && root.unitKey(majorPresence.content) === "roadblock"
                                     ? root.message("roadblock", qsTr("路障")) : root.message("support", qsTr("支援"))
                                 color: majorEventCard.isCritical ? root.cInkSecondary : root.cInkSecondary
-                                font.pixelSize: Math.max(11, root.pxMeta - 1)
+                                font.pixelSize: root.pxMeta
                             }
                         }
 
@@ -3259,7 +3280,7 @@ Item {
         }
         readonly property int horizontalPadding: 14
         readonly property int inlineGap: 8
-        function speakerWidth(label) { return label ? Math.ceil(speakerMetrics.advanceWidth(label + ":")) + root.radioIconSize + 6 : 0 }
+        function speakerWidth(label) { return label ? Math.ceil(speakerMetrics.advanceWidth(label + ":")*root.radioTextScale(root.pxCaption)) + root.radioIconSize + 6 : 0 }
         readonly property real badgeReserve: speakerWidth(badgeText)
         readonly property color channelInk: presented.role === "dispatcher" ? "#E9E0C6"
             : presented.role === "military" ? "#AFC49B"
@@ -3290,7 +3311,7 @@ Item {
             metrics.font.family = root.captionFont(text)
             metrics.font.weight = weight
             metrics.text = singleLine(text)
-            return metrics.advanceWidth
+            return metrics.advanceWidth*root.radioTextScale(metrics.font.pixelSize)
         }
         function measureWidth(value) {
             const lead = speakerWidth(value.text ? root.speakerLabel(value.role) : "")
@@ -3507,6 +3528,8 @@ Item {
                                 model: root.subtitleShadowTaps
                                 delegate: HudText {
                                     required property var modelData
+                                    scale: captionBadgeLabel.scale
+                                    transformOrigin: Item.TopLeft
                                     x: captionBadgeLabel.x + modelData[0]
                                     y: captionBadgeLabel.y + modelData[1]
                                     opacity: modelData[2]
@@ -3519,11 +3542,13 @@ Item {
                             HudText {
                                 id: captionBadgeLabel
                                 objectName: "policeCaptionBadgeLabel"
+                                scale: root.radioTextScale(root.pxCaption)
+                                transformOrigin: Item.TopLeft
                                 x: root.radioIconSize + 6
                                 TextMetrics { id: nameMetrics; font: captionBadgeLabel.font; text: captionBadgeLabel.text }
                                 y: sourceTicker.visible
-                                    ? parent.height/2 - (nameMetrics.tightBoundingRect.y + nameMetrics.tightBoundingRect.height/2) - baselineOffset
-                                    : primaryTicker.baselineOffset - baselineOffset
+                                    ? parent.height/2 - (baselineOffset + nameMetrics.tightBoundingRect.y + nameMetrics.tightBoundingRect.height/2)*scale
+                                    : primaryTicker.baselineOffset - baselineOffset*scale
                                 text: plate.badgeText ? plate.badgeText + ":" : ""
                                 textFormat: Text.PlainText
                                 color: plate.presented.provisional ? root.cText2 : channelTone.value
@@ -3559,6 +3584,7 @@ Item {
                         color: root.primaryCaptionInk(text)
                         font.family: root.captionFont(text)
                         font.pixelSize: root.pxCaption
+                        textScale: root.radioTextScale(root.pxCaption)
                         font.weight: root.primaryCaptionWeight(text)
                         centerShortText: false
                         shadowTaps: root.subtitleShadowTaps
@@ -3581,6 +3607,7 @@ Item {
                         opacity: root.chineseCaption(text) ? 1 : 0.55
                         font.family: root.captionFont(text)
                         font.pixelSize: root.pxSource
+                        textScale: root.radioTextScale(root.pxSource)
                         font.weight: Font.Normal
                         centerShortText: false
                         shadowTaps: root.subtitleShadowTaps

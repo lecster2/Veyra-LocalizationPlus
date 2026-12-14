@@ -107,8 +107,10 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
     hud.setProperty('position', 'topLeft')
     apply(base,short)
     check('combined Chinese sight and search title fits beside the badge and clock',
-          val(headline, 'font').pixelSize() == 15 and val(headline, 'overflow') == 0
-          and val(headline, 'pages') == ['失去目视 · 搜寻中'])
+          val(headline, 'font').pixelSize() == 20 and val(headline, 'overflow') == 0
+          and val(hud, 'headerLabel') == '失去目视 · 搜寻中'
+          and val(visible('policeStatusBadgeLabel')[0], 'text') == '失去目视'
+          and val(headline, 'pages') == ['搜寻中'])
     check('status card has equal 14px left and right content insets',
           content.x() == 14 and panel.width()-content.x()-content.width() == 14)
     check('top-left remains aligned with minimap and clear of native bars',
@@ -372,7 +374,7 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
           and val(source,'text') == 'Watch the junction. Keep clear of traffic.')
     # The i18UI medium radio size keeps both lines in the same text column.
     check('English is smaller than Chinese and shares the text column',
-          val(source,'font').pixelSize() == 16 < val(ticker(),'font').pixelSize() == 20
+          val(source,'font').pixelSize() == 19 < val(ticker(),'font').pixelSize() == 24
           and source.width() == ticker().width() and source.x() == ticker().x())
     chinese_font, english_font = (QFontInfo(val(line, 'font')) for line in (text_line, source_line))
     check('Chinese is regular white at full width; English stays smaller and regular',

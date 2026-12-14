@@ -195,13 +195,19 @@ Display.Hud { id:hud; objectName:"hud"; anchors.fill:parent }
         line=plate('officer-one')
         badge=line.findChild(QQuickItem,'policeCaptionBadgeLabel')
         sizes=[]
-        for preset,main,source in ((0,18,14),(1,20,16),(2,23,18),(1,20,16)):
+        for preset,main,source in ((0,18,14),(1,24,19),(2,28,22),(1,24,19)):
             apply(policeRadioSize=preset)
             check(f'{corner} preset {preset} scales both languages and the speaker label',
                   plate('officer-one')==line and len(live())==3
                   and val(ticks[id(line)],'font').pixelSize()==main
                   and english[id(line)].isVisible() and val(english[id(line)],'font').pixelSize()==source
                   and val(badge,'font').pixelSize()==main)
+            # Effective em sizes include the fractional correction before video scaling.
+            for name, px in [('policeCaptionPrimaryLine', main), ('policeCaptionSourceLine', source),
+                             ('policeCaptionBadgeLabel', main)]:
+                item = line.findChild(QQuickItem, name)
+                check(f'{corner} preset {preset} {name} is 2 px smaller at 1440p',
+                      abs(val(item,'font').pixelSize()*item.scale()*4/3 - (px*4/3-2)) < .01)
             for language in (0,1,2):
                 apply(policeLanguageMode=language)
                 def language_ready():
@@ -228,7 +234,7 @@ Display.Hud { id:hud; objectName:"hud"; anchors.fill:parent }
             check(f'{corner} preset {preset} keeps all three radio lines clear of each other and the board',
                   all(a.bottom()+7.9<=b.top() for a,b in zip(boxes,boxes[1:]))
                   and all(not box.intersects(rect(card)) for box in boxes)
-                  and val(headline,'font').pixelSize()==18)
+                  and val(headline,'font').pixelSize()==20)
             sizes.append((line.width(),line.height()))
             if corner=='topLeft':
                 w.grabWindow().save(str(a.out_dir/f'police-radio-size-{preset}.png'))
@@ -249,7 +255,7 @@ Display.Hud { id:hud; objectName:"hud"; anchors.fill:parent }
           val(police,'pxCaption')==18 and val(police,'pxSource')==14
           and abs(rect(plate('officer-one')).height()/plate('officer-one').height()-1.5)<.01)
     apply(customLayout=None)
-    check('returning to presets restores the saved large font',val(police,'pxCaption')==23 and val(police,'pxSource')==18)
+    check('returning to presets restores the saved large font',val(police,'pxCaption')==28 and val(police,'pxSource')==22)
     apply([],position='belowOfficial',policeStatus=None)
     check('reduced motion clears both captions immediately',not shown() and not val(h,'hasContent'))
     check('card uses the PR plate while radio retains the i18UI scrim',
