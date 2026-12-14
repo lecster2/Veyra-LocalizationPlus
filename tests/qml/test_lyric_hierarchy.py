@@ -78,6 +78,25 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
             name = 'currentHorizontalLyric' if position == 'bottom' else 'currentVerticalLyric'
             check(label + ' current lyric uses Regular while focus comes from its visual treatment',
                   value(item(name), 'font').weight() == QFont.Normal)
+            # The gap carries exactly the same three cue IDs as the next verse.
+            preview = dict(song(4), currentIndex=-1, positionSeconds=11.2)
+            show(position, displayMode=mode, music=preview)
+            gap_rows = [item(prefix + str(i)) for i in (3, 4, 5)]
+            center = gap_rows[1]
+            check(label + ' interlude keeps three dim lines with no sung cue',
+                  value(overlay, 'currentText') == '' and all(
+                      row.isVisible() and 0 < row.opacity() < .75 and not value(row, 'current')
+                      for row in gap_rows))
+            check(label + ' next line occupies the reading position before vocals',
+                  value(overlay, 'scrollIndex') == 4 and abs(value(center, 'wheelPhase')) < .001
+                  and abs(center.scale()-1) < .001 and value(center, 'showOriginal') == (mode == 2))
+            point = center.mapToScene(QPointF(center.width()/2, center.height()/2))
+            show(position, displayMode=mode, index=4)
+            check(label + ' singing emphasizes the same row without a second scroll',
+                  item(prefix+'4') == center and value(center, 'current') and center.opacity() == 1
+                  and (point-center.mapToScene(QPointF(center.width()/2, center.height()/2))).manhattanLength()<.5)
+        show(position)
+        rows = [item(prefix + str(i)) for i in (2, 3, 4)]
         eq = item('songEqualizer')
         timer = window.findChild(QObject, 'songEqualizerTimer')
         check(position + ' equalizer only occupies side metadata', eq.isVisible() == (position in ('left', 'right')))
@@ -123,6 +142,20 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
         check(position + ' completed rotation restores normal glyph proportions',
               abs(value(incoming, 'wheelPhase')) < 1e-6
               and abs(value(incoming, 'wheelCompression')-1) < 1e-6)
+        # Hold the pending line across refreshes and only light it on cue.
+        interlude = dict(song(5), currentIndex=-1, positionSeconds=14.1)
+        show(position, reducedMotion=False, music=interlude)
+        pending = item(prefix+'5')
+        check(position + ' interlude moves to the next line while it is still dim',
+              0 < value(pending, 'wheelPhase') < 1 and pending.opacity() < .75)
+        settle(420)
+        show(position, reducedMotion=False, music=dict(interlude, positionSeconds=14.7))
+        check(position + ' a refresh holds the dim center in place',
+              abs(value(pending, 'wheelPhase')) < .001 and .25 < pending.opacity() < .75)
+        show(position, index=5, reducedMotion=False)
+        check(position + ' vocal onset changes emphasis in place',
+              pending == item(prefix+'5') and abs(value(pending, 'wheelPhase')) < .001
+              and value(pending, 'current') and pending.opacity() == 1)
         show(position, index=5, reducedMotion=True)
         check(position + ' reduced motion changes directly to flat glyphs',
               value(overlay, 'scrollIndex') == 5 and value(item(prefix+'5'), 'wheelCompression') == 1)
