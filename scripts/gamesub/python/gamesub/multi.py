@@ -57,7 +57,11 @@ class AudioWindow:
             if self.rate == cfg.rate:
                 return samples
             g = gcd(self.rate, cfg.rate)
-            return resample_poly(samples, cfg.rate//g, self.rate//g, axis=0)
+            from .police_fingerprint import _resampling_filter
+            up, down = cfg.rate//g, self.rate//g
+            if samples.dtype == np.float32:
+                return resample_poly(samples, up, down, axis=0, window=_resampling_filter(up, down))
+            return resample_poly(samples, up, down, axis=0)
         return self.once(('pcm', cfg.rate, count, multichannel), compute)
 
     def hashes(self, y, cfg, analyzer):
@@ -78,6 +82,8 @@ class Channel:
         self.mission_waiting = self.focus_pending = False
         self.last_focus = None
         self.tracking_broadcast=False
+        self.media_hint = None
+        self.media_check = self.media_due = None
         self.broadcast_error = ''
         self.npc_probe_capable = self.npc_startup = False
         self.npc_discovery=self.npc_result=None
@@ -107,6 +113,7 @@ class Channel:
             self.generation += 1
             self.pending = self.last_submitted = self.last_stock_submission = None
             self.stock_pending=self.tracking_broadcast=False
+            self.media_check = self.media_due = self.media_hint = None
             self.mission_waiting = self.focus_pending = False
             self.last_focus = None
             self.npc_startup = self.npc_probe_capable and self.npc_mode=='precision'
@@ -183,7 +190,13 @@ class Channel:
                     self.last_stock_submission=window.end
             else:
                 if self.last_submitted is not None and window.end-self.last_submitted < self.interval-1e-5:
-                    if self.mission_waiting:
+                    if (self.media_due is not None and window.end >= self.media_due-1e-5
+                            and self.pending is None and not self.mission_waiting):
+                        self.media_due = None
+                        self.media_check = window
+                        self.pending = self.generation, window
+                        self.cv.notify()
+                    elif self.mission_waiting:
                         self.submit_focus(window)
                     return
                 if len(window.samples)/window.rate < self.warmup:
@@ -210,6 +223,8 @@ class Channel:
         try:
             lib = self.resource.open()
             lib.media_stereo = self.resource.id in MEDIA_CHANNELS
+            if lib.media_stereo and self.broadcast is None and hasattr(lib, 'enable_live_media'):
+                lib.enable_live_media()
             display = Display()
             mission = None
             if (path := getattr(self.resource, 'mission_lyrics', None)) is not None:
@@ -273,6 +288,8 @@ class Channel:
                     else:
                         current,window,evidence=self.npc_result
                         self.npc_result=None
+                    checking = self.media_check is window
+                    self.media_check = self.media_due = None
                     mode = self.npc_mode
                 if conversation and mode != engine_mode:
                     engine = create_engine(mode)
@@ -297,11 +314,13 @@ class Channel:
                         multichannel = (self.resource.id not in ('music', 'radio', 'podcast')
                                         and getattr(lib, 'accepts_multichannel', False))
                         pcm=window.pcm(lib.cfg,multichannel=multichannel)
-                        if evidence is not None:
+                        if checking:
+                            publish = engine.confirm_media(pcm, window.end)
+                        elif evidence is not None:
                             publish=(mode=='precision' and engine.accept_probe(pcm,window.end,evidence))
                         else:
                             engine.step(pcm,window.end)
-                    if mission is not None and (not focused or mission.waiting):
+                    if mission is not None and not checking and (not focused or mission.waiting):
                         seconds = 2.2 if focused else 4.0
                         audio = window.pcm(lib.cfg)[-round(seconds * lib.cfg.rate):]
                         marks = window.hashes(audio, lib.cfg, lib.an) if np.any(audio) else ()
@@ -312,11 +331,24 @@ class Channel:
                         if publish:
                             display.mission_music = mission.presentation(
                                 display.line, display.music, display.cues, display.duration, window.end)
+                    hint = None
+                    if (lib.media_stereo and publish and not focused and not display.media_stereo_suppressed
+                            and getattr(lib, 'probe_index', None) is not None):
+                        line = display.line
+                        if line.state == 'LOCKED' and line.match and line.match.capture_timestamp == window.end:
+                            from .npc_startup import media_hint
+                            hint = media_hint(lib, line.match)
                 finally:
                     lib.query_cache = None
                 with self.cv:
                     self.processed_windows += 1
                     if current == self.generation and not self.closed:
+                        if publish and not focused:
+                            self.media_hint = hint
+                        if (not checking and not focused and lib.media_stereo and self.broadcast is None
+                                and getattr(lib, 'probe_index', None) is not None
+                                and engine.tracker.candidate is not None and self.interval >= .5):
+                            self.media_due = window.end + .25
                         if mission is not None:
                             self.mission_waiting = mission.waiting
                             if not self.mission_waiting and self.focus_pending:
@@ -764,6 +796,11 @@ class MultiEngine:
                 if self.police.end_pursuit(stamp):
                     self.police_reset_pending = reason
         window = self.frontend.window(samples, rate, end, channel_mask)
+        # Immutable per-tick references only. Never wait on a media worker
+        # or share its SQLite connection or mutable index cache with dialogue.
+        hints = [h for c in self.channels if (h := getattr(c, 'media_hint', None)) is not None
+                 and 0 < end-h[0] <= .75]
+        window.media_hint = hints[0] if len(hints) == 1 else None
         window.sample_end = sample_end
         window.pcm_segment = pcm_segment
         if self.broadcast is not None:

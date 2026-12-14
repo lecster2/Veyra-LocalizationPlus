@@ -188,6 +188,34 @@ class Engine:
         self._apply_evidence(evidence,end,level,silent,start)
         return evidence.discovery
 
+    def confirm_media(self, pcm, end):
+        """One early recheck between ordinary scans. Never create a new candidate."""
+        previous = self.tracker.candidate
+        if previous is None:
+            return False
+        elapsed = end - previous.capture_timestamp
+        if not .24 <= elapsed < self.lib.cfg.interval:
+            return False
+        start = time.perf_counter()
+        tail = pcm[-round(.24*self.lib.cfg.rate):]
+        level = 20*math.log10(max(1e-5,float(np.sqrt(np.mean(tail**2)))))
+        if level < self.lib.cfg.silence_db:
+            return False
+        count = round(1.5*self.lib.cfg.rate) if self.song_channel else len(pcm)
+        evidence = self.lib.evidence(pcm[-count:], end, self.tracker.expected(end), elapsed)
+        match = evidence.discovery
+        if (not match or evidence.ambiguous or not evidence.can_lock or
+                match.audio_id != previous.audio_id or match.evidence_age >= elapsed or
+                abs(match.offset_seconds-previous.offset_seconds-elapsed) > .10 or
+                match.matched_hash_count < max(12, 2*match.runner_up)):
+            return False
+        trial = copy(self.tracker)
+        if not self._apply_evidence(evidence, end, level, False, start, tracker=trial,
+                commit_guard=lambda: trial.anchor is not None and trial.anchor.match is match):
+            return False
+        self.last_step, self.last_evidence = end, evidence
+        return True
+
     def step_priority(self,y,end,proposals,*,budget_ms=200.):
         """Verify proposals without entering full-library discovery.
 
