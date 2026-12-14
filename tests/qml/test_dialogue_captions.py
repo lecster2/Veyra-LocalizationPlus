@@ -90,6 +90,14 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
         check(name+' saved', image.save(str(args.out_dir/name)))
         frames.append(name)
 
+    # The 1440p dialogue reference advances by 32 px per Han character.
+    # Include a legacy host projection and bilingual relocation above the native band.
+    for source in ('npc', 'radio', 'podcast'):
+        for mode, rect, expected in ((0, None, 24), (0, QRectF(0, 0, 2560, 1440), 32),
+                                     (2, QRectF(0, 0, 2560, 1440), 32)):
+            show([dict(radio, source=source)], mode=mode, rect=rect)
+            check(f'{source} medium mode {mode} uses {expected}px',
+                  value(lines('gameSubPrimaryLine')[0], 'font').pixelSize() == expected)
     show([npc])
     check('NPC restores its previous regular Chinese typography',
           value(caption, 'uiFont') in ('Microsoft YaHei UI', 'Source Han Sans SC')

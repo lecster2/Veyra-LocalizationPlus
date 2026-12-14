@@ -154,8 +154,10 @@ Item {
     readonly property int primaryLines: placement ? 2 : band.height >= 6+(showSecondary ? 3 : 0)+(2+(showSecondary ? .8 : 0))*12*lineRatio ? 2 : 1
     readonly property real fontPx: {
         if (placement) return Math.max(1, Math.round(27*customScale))
-        const desired = layoutData != null ? Number(layoutData.fontPx || 0)
-            : [26,30,34][Math.max(0,Math.min(2,sizePreset))] * Math.min(videoRect.width/1920,videoRect.height/1080)
+        // Older hosts project 27 px for medium. Use the video size for both
+        // projected and relocated captions so switching languages keeps the same scale.
+        const desired = [20,24,32][Math.max(0,Math.min(2,sizePreset))]
+            * Math.min(videoRect.width/1920,videoRect.height/1080)
         const fit = (band.height-6-(showSecondary ? 3 : 0))/((primaryLines+(showSecondary ? .8 : 0))*lineRatio)
         return Math.max(12,Math.min(desired,fit))
     }
@@ -208,6 +210,9 @@ Item {
                     }
                     CaptionText {
                         id: primaryLine
+                        // At 24 px and above the black copies already supply the outline.
+                        // Outlining the fill again thickens the visible Chinese strokes.
+                        style: root.chinesePrimary && strongOutline && font.pixelSize >= 24 ? Text.Normal : Text.Outline
                         objectName: "gameSubPrimaryLine"
                         // Reserve the drawn baselines, not the extra leading of an RTL fallback face.
                         readonly property real rtlLeading: root.rtl ? Math.max(0, baselineOffset - font.pixelSize) : 0
