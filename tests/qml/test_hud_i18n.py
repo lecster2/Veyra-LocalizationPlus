@@ -191,20 +191,20 @@ Window {
             assert 260 <= bounds(card).width() <= 300 and play_area.contains(bounds(card)), case
             assert panel.property("radius") == 0 and abs(panel.property("color").alphaF() - .60) < .003, case
             headline_font = headline_item.property("font")
-            card_families = {"zh-CN": "Source Han Sans SC", "zh-TW": "Source Han Sans TC VF",
+            card_families = {"zh-CN": "Source Han Sans SC VF", "zh-TW": "Source Han Sans TC VF",
                              "ja": "Source Han Sans VF", "ko": "SUIT", "en": "Noto Sans", "de": "Noto Sans"}
             assert headline_font.family() == card_families[locale], (case, headline_font.family())
             chinese_card = locale in ("zh-CN", "zh-TW")
             labels = (
                 # Item, Chinese weight and size, other locales' weight and size.
-                (headline_item, QFont.Medium, 20, QFont.Bold, 13),
-                (badge.findChild(QQuickItem, "policeStatusBadgeLabel"), QFont.Medium, 15, QFont.DemiBold, 11),
-                (card.findChild(QQuickItem, "policeVisualAge"), QFont.Normal, 15, QFont.Normal, 11),
-                (card.findChild(QQuickItem, "policeLocationLabel"), QFont.Normal, 15, QFont.Normal, 11),
-                (card.findChild(QQuickItem, "policeAppearanceHeading"), QFont.Medium, 17, QFont.Normal, 12),
-                (card.findChild(QQuickItem, "policeMobilityValue"), QFont.Normal, 18, QFont.Medium, 12),
+                (headline_item, QFont.DemiBold, 20, QFont.Bold, 13),
+                (badge.findChild(QQuickItem, "policeStatusBadgeLabel"), QFont.DemiBold, 15, QFont.DemiBold, 11),
+                (card.findChild(QQuickItem, "policeVisualAge"), QFont.Medium, 15, QFont.Normal, 11),
+                (card.findChild(QQuickItem, "policeLocationLabel"), QFont.Medium, 15, QFont.Normal, 11),
+                (card.findChild(QQuickItem, "policeAppearanceHeading"), QFont.DemiBold, 17, QFont.Normal, 12),
+                (card.findChild(QQuickItem, "policeMobilityValue"), QFont.Medium, 18, QFont.Medium, 12),
                 (next(x for x in descendants(card)
-                      if x.objectName() == "policeClothingDescription" and x.isVisible()), QFont.Normal, 18, QFont.Medium, 12),
+                      if x.objectName() == "policeClothingDescription" and x.isVisible()), QFont.Medium, 18, QFont.Medium, 12),
             )
             for item, zh_weight, zh_size, other_weight, other_size in labels:
                 font = item.property("font")
@@ -236,12 +236,11 @@ Window {
             assert ticker(korean).property("font").family().lower().startswith("suit"), case
             chinese_ticker = ticker(chinese)
             assert chinese_ticker.property("font").family() == "Source Han Sans SC", case
-            assert chinese_ticker.property("font").weight() == QFont.Normal, case
+            assert chinese_ticker.property("font").weight() == QFont.Medium, case
             if locale == "zh-CN":
                 badge_font = chinese.findChild(QQuickItem, "policeCaptionBadgeLabel").property("font")
-                for face in (headline_font, badge_font):
-                    assert face.family() == chinese_ticker.property("font").family(), case
-                    assert face.weight() == (QFont.Medium if face is headline_font else QFont.Normal), case
+                assert badge_font.family() == chinese_ticker.property("font").family(), case
+                assert badge_font.weight() == QFont.Medium, case
             assert chinese_ticker.property("color").name() == "#fafafa", case
             assert chinese_ticker.property("xStretch") == 1, case
             icons = [p.findChild(QQuickItem, "policeCaptionSpeakerIcon") for p in plates]
@@ -257,7 +256,7 @@ Window {
     assert not warnings, warnings
     for _, win, _, _, _ in scenes:
         win.close()
-    print("HUD i18n: 6 interface languages, both corners, region-specific card fonts and normal Chinese radio type")
+    print("HUD i18n: 6 interface languages, both corners, region-specific card fonts and medium Chinese radio type")
 
 
 if __name__ == "__main__":

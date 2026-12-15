@@ -306,11 +306,11 @@ Item {
     readonly property int pxSupport: chineseCard ? 15 : 12
     readonly property int pxMeta: chineseCard ? 15 : 11
     readonly property int pxAge: pxMeta
-    readonly property int headlineWeight: chineseCard ? Font.Medium : Font.Bold
-    readonly property int badgeWeight: chineseCard ? Font.Medium : Font.DemiBold
-    readonly property int bodyWeight: chineseCard ? Font.Normal : Font.Medium
-    readonly property int headingWeight: chineseCard ? Font.Medium : Font.Normal
-    readonly property int speakerWeight: chineseCard ? Font.Normal : Font.Medium
+    readonly property int headlineWeight: chineseCard ? Font.DemiBold : Font.Bold
+    readonly property int badgeWeight: Font.DemiBold
+    readonly property int bodyWeight: Font.Medium
+    readonly property int headingWeight: chineseCard ? Font.DemiBold : Font.Normal
+    readonly property int speakerWeight: Font.Medium
     readonly property int radioSizeIndex: radioPlacement ? 0 : Math.max(0, Math.min(2, radioSizePreset))
     readonly property int pxCaption: [18,24,28][radioSizeIndex]
     readonly property int pxSource: [14,19,22][radioSizeIndex]
@@ -357,9 +357,9 @@ Item {
     readonly property string uiFont: spoqaReady ? spoqaMedium.name
         : Qt.platform.os === "windows" ? "Malgun Gothic"
         : Qt.platform.os === "osx" ? "Apple SD Gothic Neo" : "Noto Sans CJK KR"
-    // Chinese speech uses the normal face at its native width; speaker labels are separate.
+    // Keep the original-language line lighter unless it is itself Chinese.
     function chineseCaption(text) { return HudLanguage.isChineseCaption(text, locale) }
-    function primaryCaptionWeight(text) { return chineseCaption(text) ? Font.Normal : Font.Medium }
+    function sourceCaptionWeight(text) { return chineseCaption(text) ? Font.Medium : Font.Normal }
     function primaryCaptionInk(text) { return chineseCaption(text) ? "#FAFAFA" : cSubtitleText }
     readonly property color cSubtitleText: "#F5F5F5"
     // [dx, dy, opacity] taps; the UI runs on the software scenegraph, where
@@ -398,12 +398,16 @@ Item {
         : cardLocale === "zh-HK" ? "Source Han Sans HC VF"
         : cardLocale === "ja" ? "Source Han Sans VF"
         : "Source Han Sans SC VF"
-    function cardFont(text) {
+    function cardFont(text, weight) {
         const value = String(text || "")
         if (suitReady && (HudLanguage.hasHangul(value) || cardLocale === "ko" && !HudLanguage.hasHan(value)))
             return suitMedium.name
         if (cardEastAsian.status === FontLoader.Ready && HudLanguage.hasKana(value))
             return "Source Han Sans VF"
+        // The bundled static SC faces stop at Medium. Use the real 600 axis
+        // for headings, including their width and baseline measurements.
+        if (cardLocale === "zh-Hans" && weight > Font.Medium && cardEastAsian.status === FontLoader.Ready)
+            return "Source Han Sans SC VF"
         if (HudLanguage.hasHan(value) || cardLocale.startsWith("zh-") || cardLocale === "ja")
             return cardCjkFamily
         if (HudLanguage.isRtl(cardLocale) && arabicFont.status === FontLoader.Ready)
@@ -421,8 +425,8 @@ Item {
         scale: root.cardTextScale(font.pixelSize)
         transformOrigin: horizontalAlignment === Text.AlignRight ? Item.Right
             : horizontalAlignment === Text.AlignHCenter ? Item.Center : Item.Left
-        property int typeWeight: Font.Normal
-        readonly property string typeFamily: root.cardFont(text)
+        property int typeWeight: root.chineseCard ? Font.Medium : Font.Normal
+        readonly property string typeFamily: root.cardFont(text, typeWeight)
         font.family: typeFamily
         font.weight: typeWeight
         font.variableAxes: root.cardWeight(typeFamily, typeWeight)
@@ -442,15 +446,15 @@ Item {
     component CardTicker: DispatchTicker {
         textScale: root.cardTextScale(font.pixelSize)
         property int typeWeight: Font.Medium
-        readonly property string typeFamily: root.cardFont(text)
+        readonly property string typeFamily: root.cardFont(text, typeWeight)
         font.family: typeFamily
         font.weight: typeWeight
         font.variableAxes: root.cardWeight(typeFamily, typeWeight)
     }
     component CardMetrics: FontMetrics {
         property string sample: ""
-        property int typeWeight: Font.Normal
-        readonly property string typeFamily: root.cardFont(sample)
+        property int typeWeight: root.chineseCard ? Font.Medium : Font.Normal
+        readonly property string typeFamily: root.cardFont(sample, typeWeight)
         font.family: typeFamily
         font.weight: typeWeight
         font.variableAxes: root.cardWeight(typeFamily, typeWeight)
@@ -2649,7 +2653,7 @@ Item {
                                                             color: personAppearance.fact.dyeMarked === true || String(personAppearance.fact.marking || "").indexOf("染料") >= 0 ? root.dyeTitleInk(personAppearance.fact) : root.cInkPrimary
                                                             Accessible.description: text + (personAppearance.fact.dyeMarked === true ? qsTr("，染料包墨迹") : "")
                                                             font.pixelSize: root.pxHeading
-                                                            typeWeight: Font.Medium
+                                                            typeWeight: root.chineseCard ? root.headingWeight : Font.Medium
                                                             elide: Text.ElideRight
                                                         }
                                                         CardText { objectName: "policeAppearanceAge"; visible: false; text: root.formatAge(personAppearance.updatedAt,false) }
@@ -3306,7 +3310,7 @@ Item {
             return String(text || "").replace(/[\r\n\u2028\u2029]+/g," ")
         }
         TextMetrics { id: measurePrimary; font.pixelSize: root.pxCaption }
-        TextMetrics { id: measureSource; font.pixelSize: root.pxSource; font.weight: Font.Normal }
+        TextMetrics { id: measureSource; font.pixelSize: root.pxSource }
         function lineWidth(metrics, text, weight) {
             metrics.font.family = root.captionFont(text)
             metrics.font.weight = weight
@@ -3315,8 +3319,8 @@ Item {
         }
         function measureWidth(value) {
             const lead = speakerWidth(value.text ? root.speakerLabel(value.role) : "")
-            const primary = lineWidth(measurePrimary, value.text, root.primaryCaptionWeight(value.text))
-            const original = value.showEnglish ? lineWidth(measureSource, value.sourceText, Font.Normal) : 0
+            const primary = lineWidth(measurePrimary, value.text, Font.Medium)
+            const original = value.showEnglish ? lineWidth(measureSource, value.sourceText, root.sourceCaptionWeight(value.sourceText)) : 0
             return Math.ceil(Math.min(maxWidth,Math.max(minWidth,
                 Math.max(primary,original)+(lead ? lead+inlineGap : 0)+2*horizontalPadding)))
         }
@@ -3585,7 +3589,7 @@ Item {
                         font.family: root.captionFont(text)
                         font.pixelSize: root.pxCaption
                         textScale: root.radioTextScale(root.pxCaption)
-                        font.weight: root.primaryCaptionWeight(text)
+                        font.weight: Font.Medium
                         centerShortText: false
                         shadowTaps: root.subtitleShadowTaps
                         running: plate.active && plate.switchPhase !== "out"
@@ -3608,7 +3612,7 @@ Item {
                         font.family: root.captionFont(text)
                         font.pixelSize: root.pxSource
                         textScale: root.radioTextScale(root.pxSource)
-                        font.weight: Font.Normal
+                        font.weight: root.sourceCaptionWeight(text)
                         centerShortText: false
                         shadowTaps: root.subtitleShadowTaps
                         running: plate.active && plate.switchPhase !== "out" && visible

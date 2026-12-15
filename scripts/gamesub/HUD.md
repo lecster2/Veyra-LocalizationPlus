@@ -48,7 +48,7 @@ python scripts/gamesub/build_update_feed.py --target $releaseVersion . `
 
 入口为 `ui/Hud.qml`，根对象提供 `readonly property int hudApiVersion: 1`、可写 `property var hudState` 和 `readonly property bool hasContent`。宿主只在接口匹配后传入状态并显示该对象。缺包、加载失败或接口不兼容时隐藏附加显示并报告原因；关闭功能时不加载包。
 
-警频 HUD 随包加载思源黑体 SC Medium 和 Roboto Condensed Medium（均为 500 字重）。中文情报及中文播报使用思源黑体，双语原文行和纯英文播报使用 Roboto Condensed。字体及 OFL 许可在 `ui/fonts/`，无需安装到系统。文字沿用 Qt Quick 的可缩放渲染并提高字形采样精度；圆角、描边与图标仍保留抗锯齿。
+警频 HUD 使用随包提供的思源黑体。中文无线电、说话人、警情正文和计时使用 500 字重，警情标题及状态徽标使用 600 字重。简体中文标题使用可变字体，正文使用静态 Medium 字体。字体及 OFL 许可在 `ui/fonts/`，无需安装到系统。
 
 `hudState` 是值快照，不传入 Veyra QObject、Theme、视频纹理或渲染器。字段如下：
 
@@ -67,7 +67,7 @@ python scripts/gamesub/build_update_feed.py --target $releaseVersion . `
 | `bottomInset` / `reducedMotion` | 控件避让和减少动画设置 |
 | `timeSeconds` / `policeStatus` | 可选的同一时间基准及定稿警情状态；未接入生产归并器时省略，不填演示状态 |
 | `policeDisplayMode` | 警频显示：0为“简洁播报”，只显示字幕；1为“详细信息”，同时显示警方情报面板，省略时默认1 |
-| `policeRadioSize` | 警频字幕字号：0 小、1 中（默认）、2 大。1080p 基准下，译文/原文分别为 18/14、20/16、23/18 px。自定义布局用原来的 18/14 px 乘编辑器比例。预设不调整警情卡 |
+| `policeRadioSize` | 警频字幕字号。0 小、1 中（默认）、2 大。1440p 下主行分别为 22、30、35.33 px，副行分别为 16.67、23.33、27.33 px。自定义布局在小号基础上应用编辑器比例。警情卡独立缩放 |
 | `policeRadioPosition` | 无线电字幕位置：`topLeft`、`bottomRight`、`aboveMinimap`（小地图上方）、`belowWanted`（通缉状态下方）。上方位置向下叠，靠底部位置向上叠；面板从靠屏幕外侧的边缘展开。 |
 | `policeStatusPosition` | 详细情报卡：`topLeft` 或 `bottomRight`。两块同在右下时字幕在上、卡在下，底部边距为 108px；分开后右下情报卡下移到 76px 边距（均为 1080p 基准）。底部控件需要更多空间时继续上移。 |
 | `policePosition` | 旧宿主的共用位置（`topLeft` 或 `bottomRight`），作为两个新位置字段的默认值。配置文件对某个模块设了自定义坐标时，该模块优先使用自定义位置。 |
