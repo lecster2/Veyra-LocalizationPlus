@@ -99,10 +99,10 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
             check(f'{source} medium mode {mode} uses {expected}px',
                   value(lines('gameSubPrimaryLine')[0], 'font').pixelSize() == expected)
     show([npc])
-    check('NPC restores its previous regular Chinese typography',
-          value(caption, 'uiFont') in ('Microsoft YaHei UI', 'Source Han Sans SC')
+    check('NPC uses the bundled Chinese Medium face with regular English',
+          value(caption, 'uiFont') == 'Source Han Sans SC'
           and value(caption, 'stretch') == 1 and value(caption, 'tracking') == 0
-          and value(lines('gameSubPrimaryLine')[0], 'font').weight() == QFont.Normal
+          and QFontInfo(value(lines('gameSubPrimaryLine')[0], 'font')).weight() == QFont.Medium
           and value(lines('gameSubOriginalLine')[0], 'font').weight() == QFont.Normal)
     check('NPC uses pale yellow only for its source prefix', value(caption, 'prefix') == '路人：'
           and value(lines('gameSubPrimaryLine')[0], 'text') == '<font color="#f7e6a5">路人：</font>'+npc['translation']
@@ -125,9 +125,9 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
     for source in ('radio', 'podcast'):
         show([dict(radio, source=source)])
         primary, original = [lines(name)[0] for name in ('gameSubPrimaryLine', 'gameSubOriginalLine')]
-        check(source + ' draws Chinese Regular white at natural width in a bilingual pair',
+        check(source + ' draws Chinese Medium white at natural width in a bilingual pair',
               value(primary, 'color').name() == '#fafafa'
-              and value(primary, 'font').weight() == QFont.Normal
+              and QFontInfo(value(primary, 'font')).weight() == QFont.Medium
               and abs(drawn_width(primary) - 100) < .1
               and value(primary, 'font').letterSpacing() == 0
               and abs(drawn_width(original) - 93) < .1)
@@ -135,7 +135,7 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
         original = lines('gameSubOriginalLine')[0]
         check(source + ' applies the same rule to a Chinese original line',
               abs(drawn_width(original) - 100) < .1
-              and value(original, 'font').weight() == QFont.Normal
+              and QFontInfo(value(original, 'font')).weight() == QFont.Medium
               and value(original, 'color').name() == '#fafafa')
     show([npc], mode=1)
     check('original mode has no translation line', value(caption, 'primary') == npc['original']

@@ -76,8 +76,10 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
                 check(label + ' scaled lyric groups have a compact, nonoverlapping gap',
                       all(6 <= b.top()-a.bottom() <= 18 for a,b in zip(bands,bands[1:])))
             name = 'currentHorizontalLyric' if position == 'bottom' else 'currentVerticalLyric'
-            check(label + ' current lyric uses Regular while focus comes from its visual treatment',
-                  value(item(name), 'font').weight() == QFont.Normal)
+            expected_weight = QFont.Normal if mode == 1 else QFont.Medium
+            check(label + ' uses Medium for Chinese and Regular for English on all rows',
+                  all(value(next(t for t in row.childItems() if t.objectName() in (name, 'neighborLyric')),
+                            'font').weight() == expected_weight for row in rows))
             # The gap carries exactly the same three cue IDs as the next verse.
             preview = dict(song(4), currentIndex=-1, positionSeconds=11.2)
             show(position, displayMode=mode, music=preview)

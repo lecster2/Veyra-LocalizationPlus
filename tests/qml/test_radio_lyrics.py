@@ -94,9 +94,9 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
         return QFontInfo(value(visible_item(item_name), 'font'))
     show('right',song())
     zh, en = face('currentVerticalLyric'), face('lyricOriginal3')
-    check('default bilingual lyrics use 30px Chinese Regular and 20px English Regular Italic',
+    check('default bilingual lyrics use 30px Chinese Medium and 20px English Regular Italic',
           zh.family().startswith('Source Han Sans SC') and en.family().startswith('Roboto Condensed')
-          and zh.weight() == en.weight() == QFont.Normal
+          and zh.weight() == QFont.Medium and en.weight() == QFont.Normal
           and (zh.pixelSize(),en.pixelSize()) == (30,20) and not zh.italic() and en.italic())
     title, artist = face('songTitle'), face('songArtist')
     check('English song titles use Medium and artists use Regular',
@@ -106,9 +106,14 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
     en, title, artist = (face(n) for n in ('currentVerticalLyric','songTitle','songArtist'))
     check('original-only English uses the same 25px Regular face',
           en.family().startswith('Roboto Condensed') and en.weight()==QFont.Normal and en.pixelSize()==25 and not en.italic())
-    check('Chinese song titles and artists use the regular HUD weight',
+    check('Chinese song titles and artists use Medium',
           title.family().startswith('Source Han Sans SC') and artist.family().startswith('Source Han Sans SC')
-          and title.weight()==artist.weight()==QFont.Normal)
+          and title.weight()==artist.weight()==QFont.Medium)
+    reverse = song()
+    reverse['cues'][1].update(translation='Along the coast', original='沿着海岸向前开')
+    show('right', reverse)
+    check('Chinese original uses Medium below a Regular English translation',
+          face('currentVerticalLyric').weight() == QFont.Normal and face('lyricOriginal3').weight() == QFont.Medium)
     check('passive overlay does not take input',not overlay.isEnabled() and not overlay.hasActiveFocus())
     for position in ('right','left','top','bottom'):
         show(position,song())
@@ -136,7 +141,7 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
             item=next(x for x in descendants(window.contentItem()) if x.objectName()==name)
             check(f'{position} {w}x{h} has a current text item',item is not None)
             check(f'{position} {w}x{h} keeps line count',value(item,'lineCount')==1)
-            check(f'{position} {w}x{h} keeps the current lyric at regular weight',value(item,'font').weight()==QFont.Normal)
+            check(f'{position} {w}x{h} keeps the current Chinese lyric at medium weight',value(item,'font').weight()==QFont.Medium)
     window.resize(1920,1080)
     wrap_song=song(title='沿着海岸线穿过夜色去看城市灯火')
     current_cue=wrap_song['cues'][1]

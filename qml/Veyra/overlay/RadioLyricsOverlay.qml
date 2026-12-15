@@ -65,6 +65,7 @@ Item {
         return /[\u3400-\u9fff\uf900-\ufaff\u{20000}-\u{323af}]/u.test(text)
     }
     function chineseCaption(text) { return HudLanguage.isChineseCaption(text, locale) }
+    function lyricWeight(text) { return chineseCaption(text) ? Font.Medium : Font.Normal }
     function lyricFont(text) {
         if (chineseCaption(text)) return uiFont
         return HudLanguage.base(locale) === "zh" ? (hasHan(text) ? uiFont : englishFont) : HudLanguage.captionFamily(locale, arabicFont.name)
@@ -111,7 +112,7 @@ Item {
         id: lyricMetrics
         font.family: root.lyricFont(root.centerText || "字")
         font.pixelSize: root.lyricSize(root.centerText || "字")
-        font.weight: Font.Normal
+        font.weight: root.lyricWeight(root.centerText || "字")
     }
     FontMetrics {
         id: sourceMetrics
@@ -119,7 +120,7 @@ Item {
         font.family: root.lyricFont(source)
         font.pixelSize: root.secondarySize(source)
         font.italic: !root.hasHan(source)
-        font.weight: Font.Normal
+        font.weight: root.lyricWeight(source)
     }
     // The lower subtitle band must stay clear of the original dialogue.
     // Fit only the bilingual pair when the selected fonts exceed that band.
@@ -432,7 +433,7 @@ Item {
             text: line.primaryText; textFormat:Text.PlainText
             font.family:root.lyricFont(text)
             font.pixelSize:Math.max(1,Math.floor(root.lyricSize(text)*line.fontFit))
-            font.weight:Font.Normal
+            font.weight:root.lyricWeight(text)
             color:line.current || root.chineseCaption(text) ? "#FAFAFA" : "#E5E5E5"
             strongOutline:line.current
             horizontalAlignment:line.rowHorizontal || root.position === "top" ? Text.AlignHCenter
@@ -449,7 +450,7 @@ Item {
             text:line.sourceText; textFormat:Text.PlainText
             font.family:root.lyricFont(text); font.pixelSize:Math.max(1,Math.floor(root.secondarySize(text)*line.fontFit))
             font.italic:!root.hasHan(text)
-            font.weight:Font.Normal; color:root.chineseCaption(text) ? "#FAFAFA" : "#E5E5E5"; strongOutline:line.current
+            font.weight:root.lyricWeight(text); color:root.chineseCaption(text) ? "#FAFAFA" : "#E5E5E5"; strongOutline:line.current
             horizontalAlignment:primaryLine.horizontalAlignment
             wrapMode:Text.Wrap
             maximumLineCount:line.inSideColumn && line.centered ? root.sideLineLimits[1] : 1
@@ -618,7 +619,7 @@ Item {
                         font.family:root.chineseCaption(text) ? root.uiFont : root.hasHan(text)
                             ? (chineseMedium.status === FontLoader.Ready ? chineseMedium.name : root.uiFont)
                             : (englishMedium.status === FontLoader.Ready ? "Roboto Condensed" : root.englishFont)
-                        font.pixelSize:root.mainFontPx*.75; font.weight:root.chineseCaption(text) ? Font.Normal : Font.Medium
+                        font.pixelSize:root.mainFontPx*.75; font.weight:Font.Medium
                         color:root.chineseCaption(text) ? "#FAFAFA" : "#E5E5E5"; opacity:.82; style:Text.Outline; styleColor:"#141418"
                         horizontalAlignment:root.position === "left" ? Text.AlignLeft : Text.AlignRight
                         wrapMode:Text.Wrap; maximumLineCount:2; elide:Text.ElideRight
@@ -626,7 +627,7 @@ Item {
                 }
                 Text {
                     objectName:"songArtist"; width:parent.width; text:root.hasTrack ? String(root.music.artist || "") : ""
-                    textFormat:Text.PlainText; font.family:root.lyricFont(text); font.pixelSize:root.mainFontPx*.5625; font.weight:Font.Normal
+                    textFormat:Text.PlainText; font.family:root.lyricFont(text); font.pixelSize:root.mainFontPx*.5625; font.weight:root.lyricWeight(text)
                     color:root.chineseCaption(text) ? "#FAFAFA" : "#C4C4C8"; opacity:.65; style:Text.Outline; styleColor:"#141418"
                     horizontalAlignment:root.position === "left" ? Text.AlignLeft : Text.AlignRight
                     wrapMode:Text.Wrap; maximumLineCount:2; elide:Text.ElideRight

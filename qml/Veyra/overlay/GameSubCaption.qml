@@ -31,22 +31,27 @@ Item {
     FontLoader { id: suitMedium; source: "fonts/SUIT-Medium.ttf" }
     FontLoader { id: suitRegular; source: "fonts/SUIT-Regular.ttf" }
     FontLoader { id: chineseRegular; source: "fonts/SourceHanSansSC-Regular.otf" }
+    FontLoader { id: chineseMedium; source: "fonts/SourceHanSansSC-Medium.otf" }
     readonly property bool npc: caption?.source === "npc"
     readonly property string chineseFont: Qt.platform.os === "windows" || chineseRegular.status !== FontLoader.Ready
         ? "Microsoft YaHei UI" : chineseRegular.name
+    readonly property string chineseDialogueFont: chineseMedium.status === FontLoader.Ready
+        ? chineseMedium.name : chineseFont
     readonly property bool koreanPrimary: !rtl && HudLanguage.hasHangul(primary) && suitMedium.status === FontLoader.Ready
     readonly property bool koreanSecondary: !rtl && HudLanguage.hasHangul(secondary) && suitRegular.status === FontLoader.Ready
     readonly property bool chinesePrimary: HudLanguage.isChineseCaption(primary, locale)
     readonly property bool chineseSecondary: HudLanguage.isChineseCaption(secondary, locale)
-    property string uiFont: chinesePrimary ? chineseFont
+    property string uiFont: chinesePrimary ? chineseDialogueFont
         : rtl ? HudLanguage.captionFamily(locale, arabicFont.name)
         : koreanPrimary ? suitMedium.name : npc ? chineseFont
         : spoqaMedium.status === FontLoader.Ready ? spoqaMedium.name : "Malgun Gothic"
     // Use the normal Latin apostrophe and punctuation advances in the source line.
-    readonly property string uiFontRegular: chineseSecondary ? chineseFont
+    readonly property string uiFontRegular: chineseSecondary ? chineseDialogueFont
         : koreanSecondary ? suitRegular.name : !rtl && npc ? Qt.application.font.family
         : spoqaRegular.status === FontLoader.Ready ? spoqaRegular.name : uiFont
     readonly property int mediumWeight: koreanPrimary || spoqaMedium.status === FontLoader.Ready ? Font.Medium : Font.Bold
+    readonly property int primaryWeight: chinesePrimary ? Font.Medium
+        : rtl || (npc && !koreanPrimary) ? Font.Normal : mediumWeight
     // Chinese keeps its native advances on each line, even in a bilingual pair.
     readonly property real stretch: rtl || npc || chinesePrimary ? 1 : 0.93
     readonly property real tracking: rtl || npc || chinesePrimary ? 0 : 0.02
@@ -148,7 +153,7 @@ Item {
         return Qt.rect(b.x,below,b.width,Math.max(0,b.y+b.height-below))
     }
     // Preserve readable Chinese before the optional source line in a narrow band.
-    FontMetrics { id: metrics; font.family: root.uiFont; font.pixelSize: 100 }
+    FontMetrics { id: metrics; font.family: root.uiFont; font.weight: root.primaryWeight; font.pixelSize: 100 }
     readonly property real lineRatio: metrics.height/100
     readonly property bool showSecondary: secondary.length > 0 && (placement !== null || band.height >= 9+12*1.8*lineRatio)
     readonly property int primaryLines: placement ? 2 : band.height >= 6+(showSecondary ? 3 : 0)+(2+(showSecondary ? .8 : 0))*12*lineRatio ? 2 : 1
@@ -225,8 +230,7 @@ Item {
                         outlineText: root.rtl ? plainText : root.escaped(plainText)
                         color: root.npc || root.chinesePrimary ? "#FAFAFA" : "#F5F5F5"
                         font.family: root.uiFont; font.pixelSize: root.fontPx
-                        font.weight: root.rtl || root.chinesePrimary || (root.npc && !root.koreanPrimary)
-                            ? Font.Normal : root.mediumWeight
+                        font.weight: root.primaryWeight
                         font.letterSpacing: root.fontPx*root.tracking
                         horizontalAlignment: Text.AlignHCenter
                         lineHeightMode: root.rtl ? Text.FixedHeight : Text.ProportionalHeight
@@ -267,7 +271,7 @@ Item {
                         textFormat: Text.PlainText
                         color: root.chineseSecondary ? "#FAFAFA" : root.npc ? "#E5E5E5" : "#FFFFFF"
                         font.family: root.rtl && !root.chineseSecondary ? Qt.application.font.family : root.uiFontRegular; font.pixelSize: root.fontPx*.80
-                        font.weight: Font.Normal
+                        font.weight: root.chineseSecondary ? Font.Medium : Font.Normal
                         font.letterSpacing: root.fontPx*.80*root.sourceTracking
                         horizontalAlignment: Text.AlignHCenter
                         wrapMode: Text.Wrap; maximumLineCount: 1; elide: Text.ElideRight
