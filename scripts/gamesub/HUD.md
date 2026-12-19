@@ -147,7 +147,7 @@ python3 scripts/gamesub/package_hud.py --with-backend --output /absolute/path/Ga
 
 描述第一部分的类别/颜色与第二部分的型号可以补充合并；明确换车、移动方式改变、型号/类别/颜色冲突时清除旧车属性。字段保留各自 `…UpdatedAt`；行计时采用当前可见信息的最早时间，补报型号不刷新旧颜色。保留原始参数和完整播报，不从外部车型知识推断类别。
 
-后端另发 `event: "police"`，沿用 epoch、offset_ms、npc_mode、npc_mode_revision；status 为警情快照或 null。新宿主通过 `gameSubPolice` 传入 `hudState.policeStatus` 与同一播放时钟的 `timeSeconds`，每 250 ms 刷新事实年龄。详情沿用双布局演示的状态：情报变旧后降低亮度，不因 60 秒静默删除；撤回作为搜索状态显示，不将整张卡强行隐藏。暂停、切源、RESET/GAP 清空。需要包含此桥的新版宿主，单独更新显示/Python ZIP 不会给旧 EXE 增加 C++ 接口。
+后端另发 `event: "police"`，沿用 epoch、offset_ms、npc_mode、npc_mode_revision；status 为警情快照或 null。新宿主通过 `gameSubPolice` 传入 `hudState.policeStatus` 与同一播放时钟的 `timeSeconds`，每 250 ms 刷新事实年龄。警情卡在 30 秒没有新情报时收起。按音频播放时钟连续 120 秒没有有效警情更新时，后端清空本轮警情和识别历史。重复通知、未确认的候选和纯字幕不续期。持续追捕时，位置保留 120 秒，载具和移动方式保留 180 秒，外貌和衣着保留 300 秒。过期的特征不再参与身份判断，支援单位沿用原显示时长。暂停、切源、RESET/GAP 清空。需要包含此桥的新版宿主，单独更新显示/Python ZIP 不会给旧 EXE 增加 C++ 接口。
 
 
 ### 官方地点译名修正

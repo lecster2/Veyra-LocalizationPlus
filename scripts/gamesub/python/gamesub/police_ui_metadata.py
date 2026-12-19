@@ -459,6 +459,71 @@ def _appearance_description(person, *, original=False):
     return " · ".join(dict.fromkeys(x for x in items if x))
 
 
+def expire_person_facts(status, cutoff):
+    """Age people, individual appearance details and garments independently."""
+    changed = False
+    for key in ('suspects', 'suspectCandidate'):
+        fact = status.get(key)
+        if fact and fact.get('state') == 'identified' and fact['updatedAt'] <= cutoff:
+            del status[key]
+            changed = True
+    knowledge = status.get('_appearanceKnowledge', {})
+    for subject, fact in list(knowledge.items()):
+        if fact['updatedAt'] <= cutoff:
+            del knowledge[subject]
+            changed = True
+
+    for key in ('appearance', 'appearances'):
+        if key not in status:
+            continue
+        people = [status[key]] if key == 'appearance' else status[key]
+        for person in list(people):
+            if person['updatedAt'] <= cutoff:
+                people.remove(person)
+                changed = True
+                continue
+            person_changed = False
+            attributes = person.get('attributes', {})
+            for name, fact in list(attributes.items()):
+                if fact['updatedAt'] <= cutoff:
+                    del attributes[name]
+                    person_changed = True
+            for field, fields in (('baseDescription', ('baseDescription', 'baseDescriptionEn')),
+                                  ('marking', ('marking', 'markingEn', 'dyeMarked')),
+                                  ('identity', ('identityConfirmed', 'identityCandidate', 'known', 'name', 'nameEn'))):
+                if field+'UpdatedAt' in person and person[field+'UpdatedAt'] <= cutoff:
+                    for item in fields:
+                        person.pop(item, None)
+                    del person[field+'UpdatedAt']
+                    person_changed = True
+            if person_changed:
+                changed = True
+                person['description'] = _appearance_description(person)
+                person['descriptionEn'] = _appearance_description(person, original=True)
+        if not people:
+            del status[key]
+
+    clothing = status.get('clothing', [])
+    for person in list(clothing):
+        parts = person['parts']
+        for key, part in list(parts.items()):
+            if part['updatedAt'] > cutoff:
+                continue
+            changed = True
+            if part.get('typeUpdatedAt', part['updatedAt']) <= cutoff:
+                del parts[key]
+            else:
+                # The garment was confirmed again but its old colour was not.
+                for name in ('colorKey', 'colorLabel', 'colorEn', 'colorLabelEn', 'colorUpdatedAt'):
+                    part.pop(name, None)
+                part.update(description=part.get('type', ''), updatedAt=part['typeUpdatedAt'])
+        if not parts:
+            clothing.remove(person)
+    if not clothing:
+        status.pop('clothing', None)
+    return changed
+
+
 def merge_single_person(status, incoming=(), multiple=False):
     """Bind anonymous person facts only while exactly one explicit person exists."""
     if multiple or status.get('suspects',{}).get('state') in ('multiple','split'):
@@ -923,11 +988,14 @@ def apply_reviewed_effects(state, effects, stamp, report):
                     description=values.get("description", ""), descriptionEn=values.get("descriptionEn", ""),
                     updatedAt=stamp, certainty=q.get("certainty"))
             elif "description" in values:
+                value['baseDescriptionUpdatedAt'] = stamp
                 value["baseDescription"] = values["description"]
                 value["baseDescriptionEn"] = values.get("descriptionEn", "")
             if value.get('identityConfirmed'):
                 value['known'] = True
-            if values.get('dyeMarked'):
+            if any(k in values for k in ('name', 'identityConfirmed', 'identityCandidate', 'known')):
+                value['identityUpdatedAt'] = stamp
+            if values.get('dyeMarked') or 'marking' in values:
                 value['markingUpdatedAt'] = stamp
             value.update(description=_appearance_description(value),
                          descriptionEn=_appearance_description(value, original=True), updatedAt=stamp)

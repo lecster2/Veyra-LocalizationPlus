@@ -61,14 +61,17 @@ class WantedMetadataTests(unittest.TestCase):
         self.assertEqual(self.apply(state, project(RECORDS[PURSUIT]),102)['wantedStyle']['state'], 'pursuit')
         self.assertEqual(self.apply(state, project(RECORDS[QUIET_HEAT]),103)['wantedStyle']['state'], 'heat_known')
 
-    def test_confirmed_traits_do_not_expire_into_unknown_by_silence(self):
+    def test_confirmed_traits_survive_card_exit_but_not_pursuit_timeout(self):
         state = PoliceState()
         self.apply(state, dict(clothing=dict(subjectId='suspect_a',parts=dict(
             top=dict(description='蓝色上衣',type='上衣',colorKey='blue')))))
         snapshot = self.apply(state, project(RECORDS[HEAT]),101)
         style = deepcopy(snapshot['wantedStyle'])
-        self.apply(state,dict(threat=dict(label='确认持械',certainty='confirmed')),1000)
+        state.expire(220.99)
         self.assertEqual(state.snapshot()['wantedStyle'],style)
+        self.assertEqual(state.expire(221), 'idle_timeout')
+        self.assertIsNone(state.snapshot())
+        self.assertEqual(self.apply(state, project(RECORDS[HEAT]), 1000)['wantedStyle']['state'], 'heat_unknown')
 
     def test_arms_officer_down_and_arriving_support_cannot_create_red_phase(self):
         for delta in [dict(threat=dict(label='确认持械',certainty='confirmed')),

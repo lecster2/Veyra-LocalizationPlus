@@ -16,6 +16,7 @@ from scipy.signal import chirp
 from gamesub.config import Config
 from gamesub.fingerprint import Library, Match
 from gamesub.multi import AudioWindow, MultiEngine
+from gamesub.police_metadata import PoliceState
 from gamesub.resources import Resource, load_resources
 from gamesub.tracker import Timeline
 from gamesub import veyra_worker as worker
@@ -140,7 +141,7 @@ class ResourceTests(unittest.TestCase):
     def test_shared_source_uses_priority_even_when_subtitle_editions_differ(self):
         engine=MultiEngine.__new__(MultiEngine)
         engine.offset=0.
-        engine.police=SimpleNamespace(apply=lambda report:None,snapshot=lambda:None)
+        engine.police=PoliceState()
         def channel(rid,priority,aid,source,translation):
             caption=dict(channel=rid,priority=priority,audio_id=aid,source_text=source,
                          translated_text=translation,valid_until_us=101000000)

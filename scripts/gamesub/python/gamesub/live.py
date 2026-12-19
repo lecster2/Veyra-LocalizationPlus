@@ -62,6 +62,7 @@ class Display:
         self.music=None
         self.mission_music=None
         self.police_status=None
+        self.police_state=None
         self.police_report=None
         self.source_kind=''
         self.duration=0.
@@ -99,6 +100,11 @@ class Display:
                 music = song_snapshot(m, cues, line, duration, self.offset, now)
             if music is None and not media_blocked:
                 music = song_snapshot(self.music, self.cues, l, self.duration, self.offset, now)
+            # The single-library worker has no MultiEngine publisher.
+            reset = None
+            if self.police_state is not None:
+                reset = self.police_state.expire(now)
+                self.police_status = self.police_state.snapshot()
             return dict(state='LOST' if l.state=='LOCKED' and not active else l.state,
                 audio_id=l.audio_id if active else None,title=self.title if active else '',offset_seconds=round(pos,3) if active else None,
                 capture_timestamp=l.match.capture_timestamp if active else None,
@@ -108,7 +114,7 @@ class Display:
                 translated_text=zh,speaker=sp,cue_start_seconds=cue_start,cue_end_seconds=cue_end,
                 source_kind=self.source_kind if cue else '',
                 music=music,
-                police_status=self.police_status,
+                police_status=self.police_status, police_reset=reset,
                 level_db=round(self.level,1),dropped_blocks=self.drops,
                 match_ms=round(self.work_ms,1),diagnostic=self.error,running=self.running)
 
@@ -150,7 +156,7 @@ class Engine:
         with self.d.lock:
             self.d.line=Timeline()
             self.d.media_stereo_blocked=None
-            self.d.police_status=self.d.police_report=None
+            self.d.police_state=self.d.police_status=self.d.police_report=None
     def step(self,y,end):
         c=self.lib.cfg
         start=time.perf_counter()
@@ -303,7 +309,8 @@ class Engine:
                 report=catalog.for_track(self.lib,line.audio_id)
                 if report:
                     report=dict(report,updatedAt=end,startedAt=origin,occurrence=self.police_occurrence+1)
-                    police=deepcopy(self.police)
+                    with self.d.lock:
+                        police=deepcopy(self.police)
                     police.apply(report)
                     police_status=police.snapshot()
         if commit_guard is not None and not commit_guard():
@@ -319,7 +326,7 @@ class Engine:
                 self.police_occurrence+=1
                 if report:
                     self.d.police_report=report
-                    self.police=police
+                    self.police=self.d.police_state=police
                     self.d.police_status=police_status
                     if hasattr(self.d,'source_kind'):
                         self.d.source_kind='police'

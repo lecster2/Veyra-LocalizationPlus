@@ -860,6 +860,8 @@ class MultiEngine:
         for report in sorted(reports,key=lambda r:r['updatedAt']):
             if (reason := self.police.apply(report)):
                 self.police_reset_pending = reason
+        if (reason := self.police.expire(now)):
+            self.police_reset_pending = reason
         captions=[]
         for channel in self.channels:
             if hasattr(channel,'captions'):
