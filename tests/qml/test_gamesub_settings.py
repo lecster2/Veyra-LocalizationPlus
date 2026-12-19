@@ -764,13 +764,20 @@ Window {
     check('musicEnabled=False blocks standalone music caption too',
           not val(radio_item, 'captionVisible') and not val(hud, 'hasContent'))
 
-    # The Korean board displays deployments as rows rather than a separate notice.
-    # Disabling police hides the board; re-enabling restores the original time.
+    # A fresh deployment appears as a notice before moving to the status board.
     set_hud(caption=dict(visible=True, channels=[police_ch]), policeStatus=police_status, policeEnabled=False)
     check('policeEnabled=False hides police caption, status, and deployments',
           not val(police_item, 'captionVisible') and not val(police_item, 'hasAnyStatus')
-          and not val(police_item, 'deploymentItems') and not val(hud, 'hasContent'))
+          and not val(police_item, 'supportNotice') and not val(police_item, 'deploymentItems')
+          and not val(hud, 'hasContent'))
     set_hud(caption=dict(visible=True, channels=[police_ch]), policeStatus=police_status, policeEnabled=True)
+    notice = val(police_item, 'supportNotice')
+    check('restored police notice keeps the original deployment time',
+          notice and notice['unit'] == '路障' and notice['updatedAt'] == 15)
+    for _ in range(60):
+        if not val(police_item, 'supportNotice'):
+            break
+        settle(50)
     check('policeEnabled=True restores police caption and original timestamps',
           val(police_item, 'captionVisible') and val(police_item, 'hasAnyStatus')
           and any(item['unit']=='路障' and item['updatedAt']==15 for item in val(police_item, 'deploymentItems')))
