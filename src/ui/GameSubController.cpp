@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "GameSubController.h"
+#include "GameSubCreditWatchdog.h"
 #include "GameSubDatabase.h"
 #include "GameSubPaths.h"
 #include "GameSubSubtitlePolicy.h"
@@ -31,7 +32,6 @@ namespace {
 constexpr int stopTimeoutMs = 1000;
 constexpr int audioIdleMs = 750;
 constexpr int idleNoticeMs = 1500;
-constexpr int creditTimeoutMs = 3000;
 // Match the worker's PCM segment boundary and forward gap tolerance.
 constexpr qint64 discontinuityUs = 120000;
 constexpr qint64 toleratedForwardGapUs = 300000;
@@ -94,6 +94,8 @@ struct GameSubController::Impl {
         if (q.startupBlocked() || enabled == value) return;
         enabled = value;
         failed = false;
+        creditWatchdog.reset();
+        creditRetryAtMs = 0;
         if (enabled) {
             setStatus(q.tr("正在加载字幕资源…"));
             timer.start();
@@ -134,6 +136,8 @@ struct GameSubController::Impl {
             return;
         }
         // Never mix captions or pending matches from two language libraries.
+        creditWatchdog.reset();
+        creditRetryAtMs = 0;
         detachTap();
         resetStream();
         stopWorker();
@@ -144,6 +148,8 @@ struct GameSubController::Impl {
         if (subtitleUpdatePaused == value) return;
         subtitleUpdatePaused = value;
         if (value) {
+            creditWatchdog.reset();
+            creditRetryAtMs = 0;
             detachTap();
             resetStream();
             stopWorker();
@@ -226,6 +232,7 @@ struct GameSubController::Impl {
         resetPending = true;
         configPending = true;
         inFlightBytes = 0;
+        creditWatchdog.resetWorker();
         startedAtMs = clock.elapsed();
         QStringList arguments{QStringLiteral("-X"), QStringLiteral("utf8"), QStringLiteral("-u"),
             QStringLiteral("-m"), QStringLiteral("gamesub")};
@@ -275,6 +282,27 @@ struct GameSubController::Impl {
         resetStream();
         stopWorker();
         setStatus(std::move(message));
+    }
+
+    void recoverCreditTimeout(qint64 now, const GameSubCreditWatchdog::Check& check) {
+        const auto delay = creditWatchdog.nextRetryDelayMs();
+        log::warn("gamesub", "audio credit timeout in_flight_bytes=" + std::to_string(inFlightBytes)
+            + " credit_age_ms=" + std::to_string(check.creditAgeMs)
+            + " observed_wait_ms=" + std::to_string(check.observedWaitMs)
+            + " tick_gap_ms=" + std::to_string(check.tickGapMs)
+            + " worker_state=" + std::to_string(int(process.state()))
+            + " retry_delay_ms=" + std::to_string(delay));
+        if (!delay) {
+            fail(q.tr("字幕进程未能及时处理音频，已停止匹配"));
+            return;
+        }
+        // Keep the user's subtitle preference on, but fence off the old
+        // recognition epoch and stop only our stalled child before retrying.
+        creditRetryAtMs = now + delay;
+        detachTap();
+        resetStream();
+        stopWorker();
+        setStatus(q.tr("字幕进程响应超时，正在尝试恢复…"));
     }
 
     void attachTap() {
@@ -523,6 +551,8 @@ struct GameSubController::Impl {
             return;
         }
         if (process.state() == QProcess::NotRunning) {
+            if (now < creditRetryAtMs) return;
+            if (std::exchange(creditRetryAtMs, 0)) setStatus(q.tr("正在加载字幕资源…"));
             startWorker();
             return;
         }
@@ -534,8 +564,15 @@ struct GameSubController::Impl {
             }
         }
         if (!ready) return;
-        if (inFlightBytes && now - lastCreditAtMs >= creditTimeoutMs) {
-            fail(q.tr("字幕进程未能及时处理音频，已停止匹配"));
+        const auto credit = creditWatchdog.tick(now, inFlightBytes != 0);
+        if (inFlightBytes && credit.tickGapMs >= GameSubCreditWatchdog::stalledTickMs &&
+            credit.creditAgeMs >= GameSubCreditWatchdog::timeoutMs) {
+            log::info("gamesub", "audio credit watchdog resumed after delayed UI tick in_flight_bytes="
+                + std::to_string(inFlightBytes) + " credit_age_ms=" + std::to_string(credit.creditAgeMs)
+                + " tick_gap_ms=" + std::to_string(credit.tickGapMs));
+        }
+        if (credit.timedOut) {
+            recoverCreditTimeout(now, credit);
             return;
         }
         const auto playoutNowUs = sink::recordingClockUs();
@@ -599,7 +636,7 @@ struct GameSubController::Impl {
                 fail(q.tr("字幕音频块超过大小限制"));
                 return;
             }
-            if (!inFlightBytes) lastCreditAtMs = now;
+            if (!inFlightBytes) creditWatchdog.progress(clock.elapsed());
             inFlightBytes += uint32_t(payload.size());
             // The audio tap supplies the compensated playout time. Only the
             // user's subtitle trim is sent separately, in Config.
@@ -700,7 +737,7 @@ struct GameSubController::Impl {
                     return;
                 }
                 inFlightBytes -= uint32_t(consumed);
-                lastCreditAtMs = clock.elapsed();
+                creditWatchdog.acknowledge(clock.elapsed());
                 continue;
             }
             if ((type != QLatin1String("caption") && type != QLatin1String("music") &&
@@ -817,7 +854,8 @@ struct GameSubController::Impl {
     int npcMode = 1;
     quint64 npcModeRevision = 0;
     quint64 sessionId = 0, epoch = 1;
-    qint64 expiresUs = 0, startedAtMs = 0, startupMs = -1, stopAtMs = 0, lastCreditAtMs = 0;
+    qint64 expiresUs = 0, startedAtMs = 0, startupMs = -1, stopAtMs = 0, creditRetryAtMs = 0;
+    GameSubCreditWatchdog creditWatchdog;
     qint64 musicExpiresUs = 0;
     qint64 lastAudioEndUs = 0, lastPcmAtMs = 0;
     qint64 lastGapLogMs = -1000;

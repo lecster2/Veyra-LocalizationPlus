@@ -1663,7 +1663,7 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
     src/ui/LiveAsr.cpp src/ui/LiveAsr.h
     src/ui/AsrAudioTap.cpp src/ui/AsrAudioTap.h
     src/ui/GameSubUpdates.h
-    src/ui/GameSubController.cpp src/ui/GameSubController.h src/ui/GameSubSubtitlePolicy.h src/ui/GameSubDatabase.cpp src/ui/GameSubDatabase.h
+    src/ui/GameSubController.cpp src/ui/GameSubController.h src/ui/GameSubCreditWatchdog.h src/ui/GameSubSubtitlePolicy.h src/ui/GameSubDatabase.cpp src/ui/GameSubDatabase.h
     src/ui/AsrModels.cpp src/ui/AsrModels.h
     src/ui/AsrWorker.cpp src/ui/AsrWorker.h
     src/ui/TranslationAssets.cpp src/ui/TranslationAssets.h
@@ -1780,6 +1780,9 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
   target_compile_features(veyra_gamesub_host_tests PRIVATE cxx_std_20)
   target_compile_options(veyra_gamesub_host_tests PRIVATE /utf-8)
   target_include_directories(veyra_gamesub_host_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  add_executable(veyra_gamesub_credit_tests tests/unit/GameSubCreditWatchdogTests.cpp)
+  target_compile_features(veyra_gamesub_credit_tests PRIVATE cxx_std_20)
+  add_test(NAME veyra_gamesub_credit COMMAND veyra_gamesub_credit_tests)
   add_executable(veyra_gamesub_paths_tests tests/unit/GameSubPathsTests.cpp)
   target_compile_features(veyra_gamesub_paths_tests PRIVATE cxx_std_20)
   target_include_directories(veyra_gamesub_paths_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
