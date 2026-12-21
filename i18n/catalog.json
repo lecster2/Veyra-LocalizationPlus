@@ -24726,6 +24726,20 @@
    "tr": "Altyazı parçası {}"
   },
   {
+   "zh": "字幕进程响应超时，正在尝试恢复…",
+   "src": "src/ui/GameSubController.cpp",
+   "zh-TW": "字幕程序回應逾時，正在嘗試恢復…",
+   "en": "Subtitle process timed out. Attempting recovery…",
+   "ja": "字幕プロセスがタイムアウトしました。復旧を試みています…",
+   "ko": "자막 프로세스 응답 시간이 초과되어 복구를 시도하는 중…",
+   "es": "El proceso de subtítulos agotó el tiempo de espera. Intentando recuperarlo…",
+   "fr": "Le processus de sous-titrage a dépassé le délai. Tentative de récupération…",
+   "de": "Zeitüberschreitung beim Untertitelprozess. Wiederherstellung wird versucht…",
+   "pt-BR": "O processo de legendas excedeu o tempo limite. Tentando recuperar…",
+   "ru": "Истекло время ожидания процесса субтитров. Попытка восстановления…",
+   "tr": "Altyazı işlemi zaman aşımına uğradı. Kurtarma deneniyor…"
+  },
+  {
    "zh": "字幕进程未能及时处理音频，已停止匹配",
    "src": "src/ui/GameSubController.cpp",
    "zh-TW": "字幕程序未能及時處理音訊，已停止比對",
